@@ -532,6 +532,8 @@
       </label>
     </div>
 
+    <div id="videoAiNotice" style="display:none;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.55);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:13px;line-height:1.55"></div>
+
     <button class="btn btn-primary" id="generateBtn" style="width:100%;justify-content:center;padding:13px;font-size:15px" onclick="generateVideo()">
       ✨ Generate — Original Look (Jaanu banabe)
     </button>
@@ -628,6 +630,16 @@
       <input id="cfgImageKey" type="password" autocomplete="new-password" placeholder="Leave blank to reuse main API key" />
     </div>
 
+    <div class="field" style="border:2px solid var(--accent);border-radius:10px;padding:12px">
+      <label>🎬 Video AI Key (free, enter.pollinations.ai) — A1-A9 ashol animation</label>
+      <input id="cfgPollinationsKey" type="password" autocomplete="new-password" placeholder="enter.pollinations.ai theke free key paste koro" />
+      <div style="font-size:12px;color:var(--muted);margin-top:6px;line-height:1.55">
+        Free key paite: <a href="https://enter.pollinations.ai" target="_blank" rel="noopener">enter.pollinations.ai</a>-te free account khulo, API key banao, ekhane paste kore Save dao.
+        Key thakle A1-A9 template-e Generate chap dilei tool-er bhetore scene animate hobe. Key sudhu tomar PC-tei thake, GitHub-e jay na.
+        <span id="pollinationsKeyState"></span>
+      </div>
+    </div>
+
     <div class="field" style="border:1px solid var(--border);border-radius:10px;padding:12px">
       <label>⭐ Original Look — Jaanu Bridge (DEFAULT mode)</label>
       <label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:8px 0">
@@ -660,6 +672,28 @@ let SELECTED_RATIO = '16:9';
 let UPLOADED_FILES = [];
 let PROVIDER_DEFAULTS = {};
 let ENGINE_MODE = 'bridge'; // DEFAULT: Original Look - Jaanu banabe
+let VIDEO_KEY_SET = false;
+
+function updateVideoAiNotice() {
+  const el = document.getElementById('videoAiNotice');
+  if (!el) return;
+  const isA = SELECTED_TEMPLATE.startsWith('A');
+  if (isA && VIDEO_KEY_SET) {
+    el.style.display = 'block';
+    el.style.background = 'rgba(74,222,128,0.12)';
+    el.style.borderColor = 'rgba(74,222,128,0.55)';
+    el.innerHTML = '🎬 <strong>Video AI Key ache</strong> — এই A টেমপ্লেটে Generate চাপলেই টুলের ভেতরেই আসল অ্যানিমেশন হবে।';
+  } else if (isA) {
+    el.style.display = 'block';
+    el.style.background = 'rgba(245,158,11,0.12)';
+    el.style.borderColor = 'rgba(245,158,11,0.55)';
+    el.innerHTML = '⚠️ <strong>A টেমপ্লেটের আসল অ্যানিমেশনের জন্য Video AI Key লাগবে (ফ্রি)।</strong> '
+      + '<a href="https://enter.pollinations.ai" target="_blank" rel="noopener">enter.pollinations.ai</a> থেকে ফ্রি key নিয়ে Settings-এর "Video AI Key" ঘরে বসাও। '
+      + 'Key ছাড়া অ্যানিমেটেড হবে না — draft fallback হবে।';
+  } else {
+    el.style.display = 'none';
+  }
+}
 
 function onModeChange() {
   ENGINE_MODE = document.getElementById('modeDraft').checked ? 'local' : 'bridge';
@@ -751,6 +785,7 @@ function selectTemplate(id) {
   document.getElementById('selectedBadge').textContent = `Selected: ${id}`;
   const hint = document.getElementById('tplModeHint');
   if (hint) hint.textContent = id;
+  updateVideoAiNotice();
   renderTemplates();
 }
 
@@ -831,6 +866,10 @@ async function loadSettings() {
   document.getElementById('cfgBaseUrl').value = s.base_url || '';
   document.getElementById('cfgImageProvider').value = s.image_provider || 'pollinations';
   document.getElementById('cfgImageKey').value = s.image_api_key || '';
+  VIDEO_KEY_SET = !!s.pollinations_api_key_set;
+  document.getElementById('cfgPollinationsKey').value = '';
+  document.getElementById('pollinationsKeyState').textContent = VIDEO_KEY_SET ? '✅ Key saved ache.' : '';
+  updateVideoAiNotice();
   // bridge_enabled default ON (Original Look); only explicit false = Draft.
   setEngineMode(s.bridge_enabled === false ? 'local' : 'bridge');
   document.getElementById('cfgBridgeRepo').value = s.bridge_repo || 'itsshoyeb7-eng/stickman-motion-studio';
@@ -898,6 +937,7 @@ function gatherSettingsPayload() {
     openai_tts_key: '',
     bridge_enabled: document.getElementById('cfgBridgeEnabled').checked,
     bridge_repo: document.getElementById('cfgBridgeRepo').value.trim() || 'itsshoyeb7-eng/stickman-motion-studio',
+    pollinations_api_key: document.getElementById('cfgPollinationsKey').value.trim(),
   };
 }
 
@@ -922,6 +962,9 @@ async function saveSettings() {
     body: JSON.stringify(payload),
   });
   updateApiBadge(payload.provider, payload.api_key);
+  if (payload.pollinations_api_key) VIDEO_KEY_SET = true;
+  document.getElementById('cfgPollinationsKey').value = '';
+  updateVideoAiNotice();
   closeModal();
   showToast('API & Media Settings saved!');
 }
@@ -1000,7 +1043,9 @@ function showResult(result) {
   const warnHtml = (result.warnings && result.warnings.length)
     ? `<div style="background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.5);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:12px;line-height:1.5">⚠️ ${result.warnings.join('<br>⚠️ ')}</div>`
     : '';
-  const modeHtml = result.mode === 'draft_quick'
+  const modeHtml = result.mode === 'animated_ai_video'
+    ? '<div style="background:rgba(74,222,128,0.12);border:1px solid rgba(74,222,128,0.55);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:13px">🎬 <strong>Animated AI Video</strong> — tool-er bhetorei Video AI diye scene animate hoyeche.</div>'
+    : result.mode === 'draft_quick'
     ? '<div style="background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.6);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:13px">⚡ <strong>DRAFT / QUICK</strong> — tool nije quick baniyeche, eta original template look na.</div>'
     : '<div style="background:rgba(74,222,128,0.12);border:1px solid rgba(74,222,128,0.55);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:13px">⭐ <strong>Original Look</strong> — Jaanu baniyeche.</div>';
   const statusHtml = modeHtml + `<div style="font-size:12px;color:var(--muted);margin-bottom:12px">AI: ${result.ai_used || ''} · Voice: ${result.voice_status || ''} · Images: ${result.image_status || ''}</div>`;
