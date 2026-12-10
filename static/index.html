@@ -439,8 +439,10 @@
 
     <div class="field">
       <label>Paste Any Topic or Full Script</label>
-      <textarea id="topicInput" placeholder="যেমন: সময় ব্যবস্থাপনা কীভাবে জীবন বদলে দেয়? অথবা আপনার সম্পূর্ণ বাংলা/ইংরেজি স্ক্রিপ্ট এখানে পেস্ট করুন..."></textarea>
+      <textarea id="topicInput" oninput="updateEstimate()" placeholder="যেমন: সময় ব্যবস্থাপনা কীভাবে জীবন বদলে দেয়? অথবা আপনার সম্পূর্ণ বাংলা/ইংরেজি স্ক্রিপ্ট এখানে পেস্ট করুন..."></textarea>
     </div>
+
+    <div id="durationEstimate" style="font-size:12px;color:var(--muted);margin:-4px 0 10px">Script dile video-r length ekhane dekhabe (voice onujayi).</div>
 
     <div class="row-2">
       <div class="field">
@@ -463,36 +465,37 @@
 
     <div class="field" style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:rgba(56,189,248,0.06);border:1px solid rgba(56,189,248,0.22);border-radius:10px;padding:9px 12px">
       <div style="font-size:12px">
-        <strong style="color:var(--accent)">AI Engine:</strong> <span id="quickApiLabel">Smart Built-in</span>
+        <strong style="color:var(--accent)">Draft/Quick Engine:</strong> <span id="quickApiLabel">Direct Free AI (No Key)</span>
+        <div style="color:var(--muted);margin-top:2px">Eta sudhu Draft mode-er jonno. Original look = niche Jaanu Bridge mode.</div>
       </div>
       <div style="display:flex;gap:6px">
-        <button class="btn" style="padding:5px 9px;font-size:11px" onclick="quickConnectMuse()">⚡ Muse AI</button>
+        <button class="btn" style="padding:5px 9px;font-size:11px" onclick="quickConnectFree()">⚡ Draft Free AI (No Key)</button>
         <button class="btn" style="padding:5px 9px;font-size:11px" onclick="openModal()">⚙ Setup API</button>
       </div>
     </div>
 
     <div class="field">
-      <label>3. Aspect Ratio</label>
+      <label>3. Aspect Ratio (Full HD output)</label>
       <div class="ratio-grid" id="ratioGrid">
         <div class="ratio-btn active" data-ratio="16:9" onclick="selectRatio('16:9')">
           <div class="ratio-box" style="width:28px;height:16px"></div>
           <span>16:9</span>
-          <small>YouTube</small>
+          <small>YouTube · 1920×1080</small>
         </div>
         <div class="ratio-btn" data-ratio="9:16" onclick="selectRatio('9:16')">
           <div class="ratio-box" style="width:14px;height:24px"></div>
           <span>9:16</span>
-          <small>Reels/Shorts</small>
+          <small>Reels/Shorts · 1080×1920</small>
         </div>
         <div class="ratio-btn" data-ratio="1:1" onclick="selectRatio('1:1')">
           <div class="ratio-box" style="width:20px;height:20px"></div>
           <span>1:1</span>
-          <small>Square</small>
+          <small>Square · 1080×1080</small>
         </div>
         <div class="ratio-btn" data-ratio="4:5" onclick="selectRatio('4:5')">
           <div class="ratio-box" style="width:18px;height:22px"></div>
           <span>4:5</span>
-          <small>Feed</small>
+          <small>Feed · 1080×1350</small>
         </div>
       </div>
     </div>
@@ -506,8 +509,31 @@
       <div class="upload-thumbs" id="uploadList"></div>
     </div>
 
+    <div class="field">
+      <label>Optional: Your Own Voice File (MP3/WAV narration)</label>
+      <div class="upload-box" onclick="document.getElementById('voiceUpload').click()">
+        🎙 Click to attach your narration (or leave empty for TTS voice)
+        <input id="voiceUpload" type="file" accept="audio/*" style="display:none" onchange="uploadVoice(this.files)" />
+      </div>
+      <div class="upload-thumbs" id="voiceList"></div>
+    </div>
+
+    <div class="field" style="border:2px solid var(--accent);border-radius:12px;padding:12px;background:rgba(56,189,248,0.06)">
+      <label style="font-size:13px">🎬 Generate Mode (default: Original Look)</label>
+      <label style="display:flex;gap:9px;align-items:flex-start;font-weight:400;margin:10px 0;cursor:pointer">
+        <input type="radio" name="engineMode" id="modeBridge" value="bridge" checked onchange="onModeChange()" style="margin-top:3px" />
+        <span><strong>⭐ Original Look — Jaanu banabe</strong> (default)<br>
+        <span style="color:var(--muted);font-size:12px">Template-er ashol original look-e video hobe. Script dao, Generate chap dao — baki Jaanu baniye mp4 ferot dibe. Ektu somoy lagte pare.</span></span>
+      </label>
+      <label style="display:flex;gap:9px;align-items:flex-start;font-weight:400;margin:10px 0 2px;cursor:pointer">
+        <input type="radio" name="engineMode" id="modeDraft" value="local" onchange="onModeChange()" style="margin-top:3px" />
+        <span><strong>⚡ Draft / Quick — tool nije quick banabe</strong><br>
+        <span style="color:var(--muted);font-size:12px">Tool nije ekhanei taratari banabe, kintu eta <b>original template look na</b> — sudhu draft/test dekhar jonno. Video-te "DRAFT" lekha thakbe.</span></span>
+      </label>
+    </div>
+
     <button class="btn btn-primary" id="generateBtn" style="width:100%;justify-content:center;padding:13px;font-size:15px" onclick="generateVideo()">
-      ✨ Generate Motion Slide Video
+      ✨ Generate — Original Look (Jaanu banabe)
     </button>
 
     <div class="progress-wrap" id="progressWrap">
@@ -558,8 +584,7 @@
     <div class="field">
       <label>Script / Storyboard AI Provider</label>
       <select id="cfgProvider" onchange="onProviderChange()">
-        <option value="pollinations_free">Direct Free AI (No API Key Needed)</option>
-        <option value="muse">Muse AI (Direct Connect)</option>
+        <option value="pollinations_free">Draft/Quick: Direct Free AI (No API Key) — original look na</option>
         <option value="gemini">Google Gemini API</option>
         <option value="openai">OpenAI API</option>
         <option value="groq">Groq API</option>
@@ -567,7 +592,7 @@
         <option value="apimart">APIMart API (GitHub Repo Partner)</option>
         <option value="anthropic">Anthropic Claude API</option>
         <option value="custom">Custom OpenAI-Compatible Endpoint</option>
-        <option value="offline">Built-in Smart Director (100% Offline)</option>
+        <option value="offline">Draft/Quick: Built-in Smart Director (100% Offline) — original look na</option>
       </select>
     </div>
 
@@ -590,18 +615,29 @@
     <div class="field">
       <label>Slide Image / Photo Generator</label>
       <select id="cfgImageProvider">
-        <option value="builtin">Built-in Style-Matched Stickman Art (Instant & Free)</option>
+        <option value="pollinations">Draft/Quick: Pollinations Free AI Image (No Key)</option>
+        <option value="builtin">Draft/Quick: Built-in Stickman Art (Instant, generic — original look na)</option>
         <option value="gemini">Google Gemini Image Generation (uses Gemini Key)</option>
         <option value="openai">OpenAI GPT-Image-1 (uses OpenAI Key)</option>
-        <option value="muse">Muse AI Image Generation (uses Muse Key)</option>
         <option value="apimart">APIMart Image Generation (uses APIMart Key)</option>
-        <option value="pollinations">Pollinations Free AI Image Generator</option>
       </select>
     </div>
 
     <div class="field">
       <label>Optional Separate Image API Key (if different from above)</label>
       <input id="cfgImageKey" type="password" autocomplete="new-password" placeholder="Leave blank to reuse main API key" />
+    </div>
+
+    <div class="field" style="border:1px solid var(--border);border-radius:10px;padding:12px">
+      <label>⭐ Original Look — Jaanu Bridge (DEFAULT mode)</label>
+      <label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:8px 0">
+        <input type="checkbox" id="cfgBridgeEnabled" checked onchange="onBridgeCheckbox()" /> Original Look ON — Jaanu banabe (default). OFF korle Draft/Quick: tool nije quick banabe, original look hobe na.
+      </label>
+      <input id="cfgBridgeRepo" type="text" placeholder="itsshoyeb7-eng/stickman-motion-studio" style="margin-bottom:8px" />
+      <div style="font-size:12px;color:var(--muted)">Token lagbe na - tomar PC-r git login diyei job GitHub-e jabe. Prothombar login chaile tool folder-e ekbar <b>git push</b> diye login kore nio.</div>
+      <div style="font-size:11px;color:var(--muted);margin-top:6px;line-height:1.5">
+        Generate chap dile job queue-te jabe, Jaanu original template look-e baniye mp4 ferot dibe. Draft/Quick mode-e tool nije banay — seta original look na.
+      </div>
     </div>
 
     <div id="providerHint" style="font-size:12px;color:var(--muted);background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:9px 12px;margin-top:8px;line-height:1.45"></div>
@@ -623,6 +659,36 @@ let SELECTED_TEMPLATE = 'B1';
 let SELECTED_RATIO = '16:9';
 let UPLOADED_FILES = [];
 let PROVIDER_DEFAULTS = {};
+let ENGINE_MODE = 'bridge'; // DEFAULT: Original Look - Jaanu banabe
+
+function onModeChange() {
+  ENGINE_MODE = document.getElementById('modeDraft').checked ? 'local' : 'bridge';
+  document.getElementById('cfgBridgeEnabled').checked = ENGINE_MODE === 'bridge';
+  document.getElementById('generateBtn').textContent = ENGINE_MODE === 'bridge'
+    ? '✨ Generate — Original Look (Jaanu banabe)'
+    : '⚡ Generate — Draft/Quick (tool nije banabe, original look na)';
+}
+function onBridgeCheckbox() {
+  const on = document.getElementById('cfgBridgeEnabled').checked;
+  document.getElementById('modeBridge').checked = on;
+  document.getElementById('modeDraft').checked = !on;
+  onModeChange();
+}
+function setEngineMode(mode) {
+  document.getElementById('modeBridge').checked = mode === 'bridge';
+  document.getElementById('modeDraft').checked = mode !== 'bridge';
+  onModeChange();
+}
+
+function updateEstimate() {
+  const text = document.getElementById('topicInput').value.trim();
+  const el = document.getElementById('durationEstimate');
+  if (!text) { el.textContent = 'Script dile video-r length ekhane dekhabe (voice onujayi).'; return; }
+  const words = text.split(/\s+/).filter(Boolean).length;
+  const sec = Math.round(words / 2.4);
+  const label = sec >= 60 ? `~${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')} min` : `~${sec} sec`;
+  el.textContent = `Estimated length: ${label} (${words} words) - ashol length voice onujayi hobe, fixed na.`;
+}
 
 function showToast(msg) {
   const el = document.getElementById('toast');
@@ -723,6 +789,18 @@ function selectRatio(r) {
   });
 }
 
+let UPLOADED_VOICE = '';
+async function uploadVoice(files) {
+  if (!files || !files.length) return;
+  const fd = new FormData(); fd.append('file', files[0]);
+  const res = await fetch('/api/upload-voice', { method: 'POST', body: fd });
+  const data = await res.json();
+  UPLOADED_VOICE = data.file || '';
+  document.getElementById('voiceList').innerHTML = UPLOADED_VOICE
+    ? `<span class="upload-chip">Voice: ${files[0].name} (${Math.round(data.duration || 0)}s)</span>` : '';
+  showToast('Voice file attached - slides will sync to it!');
+}
+
 async function uploadPhotos(files) {
   if (!files || !files.length) return;
   const fd = new FormData();
@@ -746,12 +824,15 @@ async function loadSettings() {
   voiceSel.innerHTML = (data.voices || []).map(v => `<option value="${v.id}">${v.label}</option>`).join('');
   voiceSel.value = s.voice || 'bn-BD-NabanitaNeural';
 
-  document.getElementById('cfgProvider').value = s.provider || 'offline';
+  document.getElementById('cfgProvider').value = s.provider || 'pollinations_free';
   document.getElementById('cfgApiKey').value = s.api_key || '';
   document.getElementById('cfgModel').value = s.model || '';
   document.getElementById('cfgBaseUrl').value = s.base_url || '';
-  document.getElementById('cfgImageProvider').value = s.image_provider || 'builtin';
+  document.getElementById('cfgImageProvider').value = s.image_provider || 'pollinations';
   document.getElementById('cfgImageKey').value = s.image_api_key || '';
+  // bridge_enabled default ON (Original Look); only explicit false = Draft.
+  setEngineMode(s.bridge_enabled === false ? 'local' : 'bridge');
+  document.getElementById('cfgBridgeRepo').value = s.bridge_repo || 'itsshoyeb7-eng/stickman-motion-studio';
   updateApiBadge(s.provider, s.api_key);
   onProviderChange();
 }
@@ -764,18 +845,20 @@ function updateApiBadge(provider, key) {
     txt = 'Direct Free AI';
   } else if (provider && provider !== 'offline' && key) {
     txt = provider.toUpperCase() + ' Connected';
-  } else if (provider === 'muse') {
-    txt = 'Muse AI (Add Key)';
   }
   label.textContent = txt;
   if (qLabel) qLabel.textContent = txt;
 }
 
-function quickConnectMuse() {
-  document.getElementById('cfgProvider').value = 'muse';
+function quickConnectFree() {
+  // Draft/Quick only: free text + free image API, no key, tool nije banabe.
+  // This is NOT the original look - picking it switches mode to Draft.
+  document.getElementById('cfgProvider').value = 'pollinations_free';
+  document.getElementById('cfgImageProvider').value = 'pollinations';
+  setEngineMode('local');
   onProviderChange();
-  openModal();
-  setTimeout(() => document.getElementById('cfgApiKey').focus(), 100);
+  saveSettings();
+  showToast('Draft/Quick Free AI on - tool nije quick banabe (original look na). Original look chaile upore Jaanu mode select koro.');
 }
 
 function onProviderChange() {
@@ -788,12 +871,10 @@ function onProviderChange() {
   if (def.base_url) document.getElementById('cfgBaseUrl').placeholder = def.base_url;
   const hint = document.getElementById('providerHint');
   if (hint) {
-    if (p === 'muse') {
-      hint.innerHTML = '⚡ <strong>Muse AI:</strong> উপরের <b>API KEY</b> ঘরে আপনার Muse API Key দিন, আর আপনার Muse ড্যাশবোর্ডের Base URL ও Model নাম দিয়ে <b>Test Connection</b> চাপুন। কোনো Key না থাকলে ড্রপডাউন থেকে <b>Direct Free AI (No Key Needed)</b> সিলেক্ট করুন।';
-    } else if (p === 'pollinations_free') {
-      hint.innerHTML = '✅ <strong>Direct Free AI:</strong> কোনো API Key লাগবে না! সরাসরি <b>Save Settings</b> চাপলেই ফ্রি AI দিয়ে স্ক্রিপ্ট ও অ্যানিমেশন তৈরি হবে।';
+    if (p === 'pollinations_free') {
+      hint.innerHTML = '⚡ <strong>Draft/Quick Free AI:</strong> কোনো API Key লাগবে না, টুল নিজে quick বানাবে — কিন্তু এটা <b>original template look না</b>। Original look = Jaanu Bridge mode (default)।';
     } else if (p === 'offline') {
-      hint.innerHTML = '🧠 <strong>Offline Smart Director:</strong> ইন্টারনেট বা API Key ছাড়াই সাথে সাথে কাজ করে।';
+      hint.innerHTML = '⚡ <strong>Draft/Quick Offline:</strong> ইন্টারনেট/API Key ছাড়াই টুল নিজে quick বানাবে — <b>original look না</b>, শুধু draft।';
     } else {
       hint.innerHTML = '💡 উপরের <b>API KEY</b> ঘরে আপনার key দিন, তারপর <b>Test Connection</b> ও <b>Save Settings</b> চাপুন। কোনো কারণে key কাজ না করলেও টুলটি অটো-ফলব্যাক করে ভিডিও বানিয়ে দেবে।';
     }
@@ -814,6 +895,8 @@ function gatherSettingsPayload() {
     tts_provider: 'edge',
     voice: document.getElementById('voiceSelect').value,
     openai_tts_key: '',
+    bridge_enabled: document.getElementById('cfgBridgeEnabled').checked,
+    bridge_repo: document.getElementById('cfgBridgeRepo').value.trim() || 'itsshoyeb7-eng/stickman-motion-studio',
   };
 }
 
@@ -859,7 +942,7 @@ async function generateVideo() {
   pWrap.classList.add('active');
   pBar.style.width = '5%';
   pPct.textContent = '5%';
-  pTxt.textContent = 'Starting video pipeline...';
+  pTxt.textContent = ENGINE_MODE === 'bridge' ? 'Original Look: Jaanu-r kache pathano hocche...' : 'Draft/Quick: tool nije banacche (original look na)...';
 
   try {
     const res = await fetch('/api/generate', {
@@ -872,6 +955,8 @@ async function generateVideo() {
         language: document.getElementById('langSelect').value,
         voice: document.getElementById('voiceSelect').value,
         uploaded_files: UPLOADED_FILES,
+        voice_file: UPLOADED_VOICE,
+        engine_mode: ENGINE_MODE,
       }),
     });
     const data = await res.json();
@@ -911,7 +996,14 @@ function showResult(result) {
   document.getElementById('downloadMp4').href = result.video_url;
   document.getElementById('downloadSrt').href = result.srt_url;
 
-  document.getElementById('slidesStrip').innerHTML = (result.slides || []).map(s => `
+  const warnHtml = (result.warnings && result.warnings.length)
+    ? `<div style="background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.5);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:12px;line-height:1.5">⚠️ ${result.warnings.join('<br>⚠️ ')}</div>`
+    : '';
+  const modeHtml = result.mode === 'draft_quick'
+    ? '<div style="background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.6);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:13px">⚡ <strong>DRAFT / QUICK</strong> — tool nije quick baniyeche, eta original template look na.</div>'
+    : '<div style="background:rgba(74,222,128,0.12);border:1px solid rgba(74,222,128,0.55);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:13px">⭐ <strong>Original Look</strong> — Jaanu baniyeche.</div>';
+  const statusHtml = modeHtml + `<div style="font-size:12px;color:var(--muted);margin-bottom:12px">AI: ${result.ai_used || ''} · Voice: ${result.voice_status || ''} · Images: ${result.image_status || ''}</div>`;
+  document.getElementById('slidesStrip').innerHTML = warnHtml + statusHtml + (result.slides || []).map(s => `
     <div class="slide-mini">
       <strong>#${s.id} · ${s.title}</strong>
       <div style="color:var(--muted);margin-bottom:4px">${(s.scene_mode || 'character_cards').replace(/_/g, ' ')} · ${(s.cards || []).length} cards · ${s.duration}s</div>
