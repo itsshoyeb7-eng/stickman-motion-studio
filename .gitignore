@@ -36,3 +36,6 @@ final_output/
 
 # Bridge results must be committable
 !queue/results/*.mp4
+
+# Bundled original template previews (must ship with repo)
+!studio_data/previews/[ab][1-9].jpg

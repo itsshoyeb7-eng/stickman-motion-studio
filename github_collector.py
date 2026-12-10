@@ -573,6 +573,22 @@ def _parse_readme_previews(readme_text: str) -> dict[str, dict[str, str]]:
     return results
 
 
+def _bundled_preview_thumb(template_id: str) -> str:
+    """Return /previews/<id>.jpg if the bundled original preview ships in repo."""
+    tid = (template_id or "").strip().lower()
+    if tid and (PREVIEWS_DIR / f"{tid}.jpg").exists():
+        return f"/previews/{tid}.jpg"
+    return ""
+
+
+def _patch_bundled_previews(data: dict[str, Any]) -> dict[str, Any]:
+    for t in data.get("templates", []) or []:
+        bundled = _bundled_preview_thumb(str(t.get("id", "")))
+        if bundled:
+            t["preview_thumb"] = bundled
+    return data
+
+
 def collect_from_github(repo_url: str = DEFAULT_GITHUB_REPO, download_assets: bool = True) -> dict[str, Any]:
     """
     Collect all templates, preview GIFs/thumbnails, and bundled fonts from a GitHub repo.
@@ -641,8 +657,8 @@ def collect_from_github(repo_url: str = DEFAULT_GITHUB_REPO, download_assets: bo
                 (p for p in paths if p.lower().endswith(f"/{tid.lower()}.jpg")),
                 None,
             )
-            local_thumb = ""
-            if download_assets and thumb_repo_path:
+            local_thumb = _bundled_preview_thumb(tid)
+            if not local_thumb and download_assets and thumb_repo_path:
                 dest_jpg = PREVIEWS_DIR / f"{tid.lower()}.jpg"
                 if _download_file(raw_url(thumb_repo_path), dest_jpg):
                     local_thumb = f"/previews/{tid.lower()}.jpg"
@@ -737,7 +753,7 @@ def load_templates() -> dict[str, Any]:
         try:
             data = json.loads(TEMPLATES_FILE.read_text(encoding="utf-8"))
             if data.get("templates"):
-                return data
+                return _patch_bundled_previews(data)
         except Exception:
             pass
     return collect_from_github(DEFAULT_GITHUB_REPO, download_assets=True)
@@ -760,7 +776,7 @@ def get_template_by_id(template_id: str) -> dict[str, Any]:
             "short_desc": prof["short_desc"],
             "good_for": prof["good_for"],
             "preview_gif": "",
-            "preview_thumb": "",
+            "preview_thumb": _bundled_preview_thumb(tid),
             "motion": prof,
         }
     return data["templates"][0]
