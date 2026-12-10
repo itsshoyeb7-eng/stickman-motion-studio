@@ -44,6 +44,7 @@ from github_collector import (
     load_templates,
 )
 from motion_renderer import RATIO_DIMENSIONS, render_motion_video
+from video_ai import NO_KEY_WARNING, assemble_animated_video, download_clip, scene_image_url
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "studio_data"
@@ -88,6 +89,9 @@ def _load_settings() -> dict[str, Any]:
         "bridge_enabled": True,
         "bridge_repo": "itsshoyeb7-eng/stickman-motion-studio",
         "bridge_token": "",
+        # Pollinations video AI key (free: enter.pollinations.ai) - A1-A9
+        # real animation inside the tool. Stored only in gitignored settings.
+        "pollinations_api_key": "",
         "settings_version": 3,
     }
     if SETTINGS_FILE.exists():
@@ -120,8 +124,9 @@ def _load_settings() -> dict[str, Any]:
 
 def _save_settings(data: dict[str, Any]) -> dict[str, Any]:
     current = _load_settings()
-    if not data.get("bridge_token"):
-        data.pop("bridge_token", None)  # empty field = keep saved token
+    for secret in ("bridge_token", "pollinations_api_key"):
+        if not data.get(secret):
+            data.pop(secret, None)  # empty field = keep saved secret
     current.update(data)
     SETTINGS_FILE.write_text(json.dumps(current, indent=2), encoding="utf-8")
     return current
@@ -144,6 +149,7 @@ class SettingsPayload(BaseModel):
     bridge_enabled: bool = True  # Original Look (Jaanu Bridge) is the default
     bridge_repo: str = "itsshoyeb7-eng/stickman-motion-studio"
     bridge_token: str = ""
+    pollinations_api_key: str = ""
 
 
 class GenerateRequest(BaseModel):
@@ -176,14 +182,20 @@ def api_collect_templates(req: CollectRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@app.get("/api/settings")
-def api_get_settings() -> dict[str, Any]:
-    s = _load_settings()
+def _masked_settings(s: dict[str, Any]) -> dict[str, Any]:
     masked = dict(s)
-    for k in ("api_key", "image_api_key", "openai_tts_key", "bridge_token"):
+    for k in ("api_key", "image_api_key", "openai_tts_key", "bridge_token",
+              "pollinations_api_key"):
         val = masked.get(k, "")
         masked[f"{k}_set"] = bool(val)
-        masked[k] = "" if k == "bridge_token" else val  # never echo bridge token
+        if k in ("bridge_token", "pollinations_api_key"):
+            masked[k] = ""  # never echo secrets back
+    return masked
+
+
+@app.get("/api/settings")
+def api_get_settings() -> dict[str, Any]:
+    masked = _masked_settings(_load_settings())
     return {
         "settings": masked,
         "providers": PROVIDER_DEFAULTS,
@@ -196,7 +208,7 @@ def api_get_settings() -> dict[str, Any]:
 @app.post("/api/settings")
 def api_save_settings(payload: SettingsPayload) -> dict[str, Any]:
     saved = _save_settings(payload.model_dump())
-    return {"ok": True, "settings": saved}
+    return {"ok": True, "settings": _masked_settings(saved)}
 
 
 @app.post("/api/settings/test")
@@ -269,10 +281,21 @@ def _run_generation_job(job_id: str, req: GenerateRequest, settings: dict[str, A
         chosen_voice = req.voice or settings.get("voice", "bn-BD-NabanitaNeural")
         tts_provider = "none" if chosen_voice == "none" else settings.get("tts_provider", "edge")
 
-        warnings: list[str] = [
-            "DRAFT / QUICK mode: tool nije quick baniyeche - eta original template look NA. "
-            "Original look chaile 'Original Look - Jaanu banabe' mode-e Generate koro."
-        ]
+        is_a_template = template["id"].upper().startswith("A")
+        video_key = (settings.get("pollinations_api_key") or "").strip()
+        animated = is_a_template and bool(video_key)
+        warnings: list[str] = []
+        if animated:
+            warnings.append(
+                "Animated AI video mode: prottek scene Pollinations video AI "
+                "diye tool-er bhetorei animate hoyeche (wan-2.2-fast, 480p "
+                "clip Full HD-te upscale).")
+        else:
+            warnings.append(
+                "DRAFT / QUICK mode: tool nije quick baniyeche - eta original template look NA. "
+                "Original look chaile 'Original Look - Jaanu banabe' mode-e Generate koro.")
+            if is_a_template:
+                warnings.append(NO_KEY_WARNING)
         image_statuses: list[str] = []
         voice_status = "no_voice_selected"
         supplied_voice = UPLOADS_DIR / req.voice_file if req.voice_file else None
@@ -350,7 +373,29 @@ def _run_generation_job(job_id: str, req: GenerateRequest, settings: dict[str, A
         }
         (job_dir / "project.json").write_text(json.dumps(project, indent=2, ensure_ascii=False), encoding="utf-8")
 
-        render_info = render_motion_video(project, job_dir, progress_cb=update)
+        if animated:
+            # A1-A9 with Video AI key: real animation inside the tool.
+            # Scene image (public Pollinations URL, same prompt+seed as the
+            # local scene image) is the start frame; uploaded photos have no
+            # public URL, so those scenes use text-to-video style prompt.
+            width, height = RATIO_DIMENSIONS.get(req.ratio, (1920, 1080))
+            clip_paths: list[Path] = []
+            for idx, slide in enumerate(enriched_slides):
+                update(66 + int(24 * idx / max(1, len(enriched_slides))),
+                       f"Scene {idx + 1}/{len(enriched_slides)} animate hocche (Video AI)...")
+                img_url = ""
+                if not uploaded_paths:
+                    img_url = scene_image_url(
+                        (slide.get("image_prompt") or "")[:420],
+                        width, height, int(slide.get("id", idx + 1)) * 97)
+                clip_paths.append(download_clip(
+                    slide, template, video_key,
+                    job_dir / f"clip_{slide['id']}.mp4",
+                    aspect_ratio=req.ratio, image_url=img_url))
+            render_info = assemble_animated_video(
+                project, clip_paths, job_dir, width, height, progress_cb=update)
+        else:
+            render_info = render_motion_video(project, job_dir, progress_cb=update)
 
         if voice_status.startswith("voice_failed"):
             warnings.append("Voiceover FAILED - video has no narration. " + voice_status)
@@ -367,7 +412,7 @@ def _run_generation_job(job_id: str, req: GenerateRequest, settings: dict[str, A
             "template_name": template["name"],
             "ratio": req.ratio,
             "ai_used": ai_used,
-            "mode": "draft_quick",
+            "mode": "animated_ai_video" if animated else "draft_quick",
             "voice_status": voice_status,
             "image_status": "; ".join(sorted(set(image_statuses))) or "none",
             "warnings": warnings,
@@ -534,10 +579,20 @@ def api_generate(req: GenerateRequest) -> dict[str, Any]:
     # (fresh install AND v3-migrated) is bridge ON = Original Look.
     # Only an explicit Draft/Quick pick ("local") runs the local pipeline.
     use_bridge = req.engine_mode == "bridge" or (req.engine_mode == "" and settings.get("bridge_enabled", True))
-    mode = "original_look_jaanu_bridge" if use_bridge else "draft_quick"
+    # A1-A9 + Video AI key = real animation inside the tool itself,
+    # whichever mode radio is picked. No key = never claim animated.
+    animated = (req.template_id.upper().startswith("A")
+                and bool((settings.get("pollinations_api_key") or "").strip()))
+    if animated:
+        use_bridge = False
+    mode = ("animated_ai_video" if animated
+            else "original_look_jaanu_bridge" if use_bridge else "draft_quick")
     JOBS[job_id]["mode"] = mode
+    if req.template_id.upper().startswith("A") and not animated:
+        JOBS[job_id]["warnings"] = [NO_KEY_WARNING]
     JOBS[job_id]["message"] = (
-        "Original Look: Jaanu banabe..." if use_bridge
+        "Animated: tool-er bhetorei Video AI diye scene animate hocche..." if animated
+        else "Original Look: Jaanu banabe..." if use_bridge
         else "Draft/Quick: tool nije quick banacche (original look na)...")
     target = _run_bridge_job if use_bridge else _run_generation_job
     t = threading.Thread(target=target, args=(job_id, req, settings), daemon=True)
