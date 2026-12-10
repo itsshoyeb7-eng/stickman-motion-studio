@@ -33,3 +33,6 @@ final_output/
 *.png
 *.jpg
 !static/*.png
+
+# Bridge results must be committable
+!queue/results/*.mp4

@@ -234,9 +234,9 @@ function drawStickmanPuppet(x, footY, scale, t, dt, pose, m, tid) {
   const accent = m.accent || '#DC2626';
   const darkBg = ['#111316', '#0d1014', '#120d1a', '#141824', '#0f172a', '#1c1612'].includes((m.bg || '').toLowerCase());
   const headFill = tid === 'A1' ? (m.bg || '#FFFFFF') : (darkBg ? '#E9EAEA' : '#FDFBF7');
-  const bob = Math.sin(t * 4.2) * 3.5;
+  const bob = 0; // no idle sway: character holds pose, moves only with the action
   const blink = (t % 3.4) > 3.22;
-  const talk = Math.abs(Math.sin(t * 11));
+  const talk = 0.35;
 
   // Ground shadow
   ctx.fillStyle = darkBg ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.09)';
@@ -270,7 +270,7 @@ function drawStickmanPuppet(x, footY, scale, t, dt, pose, m, tid) {
   }
 
   // 2. Dynamic Hand Targets by Pose + Gesture Oscillation (kept clear of face!)
-  const gest = Math.sin(t * 4.8);
+  const gest = 0;
   let lhTarget = { x: -48, y: shY + 52 + gest * 8 };
   let rhTarget = { x: 68 + gest * 10, y: shY + 14 - gest * 10 };
   if (pose === 'celebrating') {
@@ -326,6 +326,13 @@ function drawStickmanPuppet(x, footY, scale, t, dt, pose, m, tid) {
     drawRoundedRectPath(-20, shY - 10, 40, 82, 14);
     ctx.fill();
     ctx.stroke();
+  } else if (['A3','A5','B8','A4','B6'].includes(tid)) {
+    const cloth = {A3:'#B45309',A5:'#991B1B',B8:'#FEF3C7',A4:'#0D9488',B6:'#FACC15'}[tid];
+    ctx.fillStyle = cloth; ctx.strokeStyle = ink; ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(-19, shY - 8); ctx.lineTo(19, shY - 8); ctx.lineTo(24, hipY + 16); ctx.lineTo(-24, hipY + 16); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    if (tid === 'A3') { ctx.fillStyle = '#451A03'; [[-10,-118],[8,-102],[-4,-88],[13,-128]].forEach(([sx,sy])=>{ctx.beginPath();ctx.ellipse(sx,sy-bob,5,3.4,0.4,0,Math.PI*2);ctx.fill();}); }
   } else {
     ctx.strokeStyle = ink;
     ctx.lineWidth = 6.5;
@@ -337,7 +344,7 @@ function drawStickmanPuppet(x, footY, scale, t, dt, pose, m, tid) {
   }
 
   // Head
-  const headTilt = Math.sin(t * 2.3) * 0.05;
+  const headTilt = 0;
   ctx.save();
   ctx.translate(0, headY);
   ctx.rotate(headTilt);
@@ -356,7 +363,11 @@ function drawStickmanPuppet(x, footY, scale, t, dt, pose, m, tid) {
   }
 
   // Signature style head details
-  if (tid === 'B1' || tid === 'A7') {
+  if (tid === 'A3') {
+    ctx.beginPath();
+    ctx.moveTo(-30,-16); ctx.lineTo(-38,-38); ctx.lineTo(-18,-28); ctx.lineTo(-12,-48); ctx.lineTo(0,-32); ctx.lineTo(12,-50); ctx.lineTo(18,-30); ctx.lineTo(34,-40); ctx.lineTo(30,-14);
+    ctx.stroke();
+  } else if (tid === 'B1' || tid === 'A7') {
     ctx.beginPath();
     ctx.moveTo(-6, -34);
     ctx.quadraticCurveTo(-16, -54, -2, -49);
@@ -373,7 +384,8 @@ function drawStickmanPuppet(x, footY, scale, t, dt, pose, m, tid) {
   }
 
   // Eyes
-  ctx.fillStyle = ink;
+  ctx.fillStyle = '#191916';
+  ctx.strokeStyle = '#191916';
   if (blink) {
     ctx.lineWidth = 2.6;
     ctx.beginPath();
@@ -394,7 +406,7 @@ function drawStickmanPuppet(x, footY, scale, t, dt, pose, m, tid) {
   if (pose === 'shocked') {
     ctx.beginPath();
     ctx.ellipse(2, 13, 6.5, 8.5, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillStyle = '#191916'; ctx.fill();
   } else if (pose === 'celebrating') {
     ctx.beginPath();
     ctx.arc(2, 9, 10, 0.15, Math.PI - 0.15);
@@ -402,7 +414,7 @@ function drawStickmanPuppet(x, footY, scale, t, dt, pose, m, tid) {
   } else {
     ctx.beginPath();
     ctx.ellipse(2, 13, 6, 1.8 + talk * 4.5, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillStyle = '#191916'; ctx.fill();
   }
   ctx.restore();
 
@@ -497,41 +509,56 @@ function drawAnimatedCard(card, x, y, w, h, enterProg, floatY, m, tid) {
   drawRoundedRectPath(0, 0, w, h, m.border_radius ?? 16);
   ctx.stroke();
 
-  // Icon badge circle
+  // DRAFT quick win: cards carry the template's own accent (esp. B templates,
+  // which used to all look identical): accent bar + accent-tinted icon badge.
+  const isB = (tid || '').startsWith('B');
+  if (isB) {
+    ctx.fillStyle = m.accent || '#DC2626';
+    drawRoundedRectPath(0, 0, 10, h, Math.min(5, m.border_radius ?? 16));
+    ctx.fill();
+    ctx.fillStyle = m.accent2 || m.accent || '#DC2626';
+    ctx.fillRect(10, 0, 3, h);
+  }
+
+  // Icon badge circle (tinted with template accent, not one-size sky blue)
   const iconR = Math.min(26, h * 0.28);
-  const ix = 20 + iconR;
+  const ix = (isB ? 34 : 20) + iconR;
   const iy = h / 2;
-  ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+  const acc = (m.accent || '#38BDF8').replace('#', '');
+  ctx.fillStyle = acc.length === 6
+    ? `rgba(${parseInt(acc.slice(0,2),16)},${parseInt(acc.slice(2,4),16)},${parseInt(acc.slice(4,6),16)},0.16)`
+    : 'rgba(56, 189, 248, 0.12)';
   ctx.beginPath();
   ctx.arc(ix, iy, iconR, 0, Math.PI * 2);
   ctx.fill();
   drawCardIcon(card.icon || 'bulb', ix, iy, m.accent, m.accent2);
 
-  // Badge pill + Card title
+  // Badge pill + Card title (block vertically centered)
   const textX = ix + iconR + 18;
   const textMaxW = Math.max(80, w - textX - 18);
+  const cFontSize = Math.min(30, Math.max(18, Math.round(Math.min(h * 0.26, w * 0.055))));
+  const cFont = `700 ${cFontSize}px ${pickFontFamily(m.font_title, card.title)}`;
+  const cLines = wrapText(card.title, textMaxW, cFont).slice(0, 2);
+  const badgeH = card.badge ? 34 : 0;
+  const blockTop = Math.max(8, (h - (badgeH + cLines.length * cFontSize * 1.2)) / 2);
 
   if (card.badge) {
-    const bFont = `700 13px ${pickFontFamily('NotoSans', card.badge)}`;
-    ctx.font = bFont;
+    ctx.font = `700 13px ${pickFontFamily('NotoSans', card.badge)}`;
     const bw = Math.min(textMaxW, ctx.measureText(card.badge).width + 18);
     ctx.fillStyle = m.accent;
-    drawRoundedRectPath(textX, 14, bw, 24, 999);
+    drawRoundedRectPath(textX, blockTop, bw, 24, 999);
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(card.badge, textX + bw / 2, 26);
+    ctx.fillText(card.badge, textX + bw / 2, blockTop + 13);
   }
 
-  const cFontSize = Math.min(24, Math.max(17, Math.round(h * 0.22)));
-  const cFont = `700 ${cFontSize}px ${pickFontFamily(m.font_title, card.title)}`;
-  const cLines = wrapText(card.title, textMaxW, cFont).slice(0, 2);
   ctx.font = cFont;
   ctx.fillStyle = m.text_color || '#191916';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  const startTextY = card.badge ? 46 : (h - cLines.length * cFontSize * 1.2) / 2;
+  const startTextY = blockTop + badgeH;
   cLines.forEach((ln, idx) => {
     ctx.fillText(ln, textX, startTextY + idx * cFontSize * 1.2);
   });
@@ -554,73 +581,96 @@ function drawTelevisionFinish(W, H, intensity = 0.45) {
 
 function drawCaption(m, cueText, cueProgress, W, H, isPortrait) {
   if (!cueText) return;
-  const tid = CONFIG.template_id;
+  // GLOBAL RULE (Shoyeb, locked): NO subtitle background in ANY template.
+  // No pill / box / bar / band / card / underline behind or under the caption,
+  // whatever the caption_style name says. Caption = bold template-coloured
+  // text + contrasting outline/stroke + soft shadow only. Light scenes get
+  // dark text with a light (bg-tinted) stroke; dark scenes get light text
+  // with a near-black stroke, so it stays readable over busy artwork.
   const style = m.caption_style || 'clean_band';
-  const fontSize = isPortrait ? 38 : 34;
-  const fontFam = pickFontFamily(m.font_caption, cueText);
-  const weight = (style === 'b6_meme_outline' || style === 'b5_bold_explainer') ? 800 : 600;
-  const fontStr = `${weight} ${fontSize}px ${fontFam}`;
-  const maxW = W * (isPortrait ? 0.86 : 0.84);
-  const lines = wrapText(style === 'b3_uppercase_tv' || style === 'b6_meme_outline' ? cueText.toUpperCase() : cueText, maxW, fontStr).slice(0, 2);
-
-  const cyBase = isPortrait ? H - 110 : H - 54;
+  const bgHex = (m.bg || '#FDFDFC').toLowerCase();
+  const lum = (() => {
+    const n = parseInt(bgHex.replace('#', ''), 16);
+    if (Number.isNaN(n) || bgHex.length < 7) return 1;
+    const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  })();
+  const darkBg = lum < 0.35;
+  const upper = style === 'b3_uppercase_tv' || style === 'b6_meme_outline';
+  const text = upper ? cueText.toUpperCase() : cueText;
+  const maxW = W * (isPortrait ? 0.88 : 0.86);
+  const weight = ['b6_meme_outline','b5_bold_explainer','b3_uppercase_tv','b4_thriller_shadow'].includes(style) ? 800 : 700;
+  // shrink font until text fits in <=2 lines (never overflow / never drop words silently at 34px)
+  let fontSize = isPortrait ? 38 : 34;
+  let lines = [];
+  while (fontSize >= 22) {
+    lines = wrapText(text, maxW - 40, `${weight} ${fontSize}px ${pickFontFamily(m.font_caption, text)}`);
+    if (lines.length <= 2) break;
+    fontSize -= 3;
+  }
+  lines = lines.slice(0, 2);
+  const fontStr = `${weight} ${fontSize}px ${pickFontFamily(m.font_caption, text)}`;
   const lineH = fontSize * 1.25;
+  const cyBase = isPortrait ? H - 104 : H - 52;
   const startY = cyBase - ((lines.length - 1) * lineH) / 2;
 
+  // Per-style colours only (fill / stroke / shadow) — never a background shape.
+  const lightStroke = bgHex; // stroke tinted with the template's own bg
+  const SPECS = {
+    glass_pill:        { fill: '#0F172A', stroke: 'rgba(224,247,250,0.97)', lw: 7, shadow: 'rgba(8,47,73,0.35)', blur: 7 },   // A2
+    ivory_pill:        { fill: '#2B2622', stroke: lightStroke, lw: 7, shadow: 'rgba(43,38,34,0.30)', blur: 7 },              // A4, A8
+    b2_ivory_pill:     { fill: '#2B2622', stroke: lightStroke, lw: 7, shadow: 'rgba(43,38,34,0.30)', blur: 7 },              // B2
+    parchment_bar:     { fill: '#2B2118', stroke: '#EFE3CC', lw: 7, shadow: 'rgba(43,33,24,0.32)', blur: 7 },                // A3
+    clean_band:        { fill: m.text_color || '#111111', stroke: 'rgba(255,255,255,0.97)', lw: 7, shadow: 'rgba(0,0,0,0.28)', blur: 7 }, // A1
+    b1_paper_band:     { fill: '#191916', stroke: '#FDFDFC', lw: 7, shadow: 'rgba(25,25,22,0.28)', blur: 7 },                // B1
+    scroll_banner:     { fill: '#1E1B18', stroke: '#FDF8EC', lw: 7, shadow: 'rgba(30,27,24,0.32)', blur: 7 },                // A5
+    noir_subtitle:     { fill: '#FEF3C7', stroke: 'rgba(18,13,26,0.92)', lw: 6, shadow: 'rgba(0,0,0,0.85)', blur: 10 },      // A6
+    vintage_card:      { fill: '#26231F', stroke: '#FAF7EE', lw: 7, shadow: 'rgba(38,35,31,0.30)', blur: 7 },                // A7
+    hud_box:           { fill: '#F8FAFC', stroke: 'rgba(2,6,23,0.95)', lw: 7, shadow: 'rgba(16,185,129,0.45)', blur: 12 },   // A9
+    b7_pixel_dialog:   { fill: '#F1F5F9', stroke: 'rgba(10,14,24,0.96)', lw: 7, shadow: 'rgba(56,189,248,0.40)', blur: 10 }, // B7
+    b3_uppercase_tv:   { fill: '#E9EAEA', stroke: 'rgba(0,0,0,0.88)', lw: 6, shadow: 'rgba(233,234,234,0.55)', blur: 12 },  // B3 bloom
+    b4_thriller_shadow:{ fill: '#F8F5ED', stroke: 'rgba(0,0,0,0.92)', lw: 6, shadow: 'rgba(0,0,0,0.95)', blur: 4, hard: 3 }, // B4
+    b5_bold_explainer: { fill: '#18181B', stroke: '#FAF6EE', lw: 7, shadow: 'rgba(24,24,27,0.30)', blur: 7 },                // B5
+    b6_meme_outline:   { fill: '#FFFDF5', stroke: '#000000', lw: 8, shadow: 'rgba(0,0,0,0.45)', blur: 6 },                   // B6
+    b8_mythic_gold:    { fill: null, stroke: 'rgba(28,22,18,0.95)', lw: 7, shadow: 'rgba(0,0,0,0.70)', blur: 10 },          // B8 gold gradient fill
+    b9_gray_handwritten:{ fill: '#3F3F3F', stroke: 'rgba(255,255,255,0.97)', lw: 6, shadow: 'rgba(0,0,0,0.25)', blur: 6 },   // B9 (darkened from #565656 for bg-less readability)
+  };
+  const spec = SPECS[style] || (darkBg
+    ? { fill: m.text_color || '#F8F5ED', stroke: 'rgba(10,12,16,0.92)', lw: 7, shadow: 'rgba(0,0,0,0.80)', blur: 10 }
+    : { fill: m.text_color || '#191916', stroke: lightStroke, lw: 7, shadow: 'rgba(0,0,0,0.28)', blur: 7 });
+
   ctx.save();
-  const fade = seg(cueProgress, 0, 0.14, 'outCubic');
-  ctx.globalAlpha *= fade;
-  if (tid === 'B4') ctx.translate(0, 12 * (1 - fade));
+  ctx.globalAlpha *= seg(cueProgress, 0, 0.14, 'outCubic'); // fade-in
   ctx.font = fontStr;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-
-  if (style === 'b2_ivory_pill' || style === 'ivory_pill' || style === 'glass_pill') {
-    const widest = Math.max(...lines.map(l => ctx.measureText(l).width));
-    const pw = widest + 48;
-    const ph = lines.length * lineH + 22;
-    ctx.fillStyle = style === 'glass_pill' ? 'rgba(255,255,255,0.88)' : 'rgba(249,246,235,0.95)';
-    ctx.strokeStyle = style === 'glass_pill' ? m.accent : 'rgba(43,38,34,0.22)';
-    ctx.lineWidth = 2;
-    drawRoundedRectPath(W / 2 - pw / 2, cyBase - ph / 2, pw, ph, 16);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#2B2622';
-    lines.forEach((l, i) => ctx.fillText(l, W / 2, startY + i * lineH));
-  } else if (style === 'b7_pixel_dialog' || style === 'hud_box') {
-    const widest = Math.max(...lines.map(l => ctx.measureText(l).width));
-    const pw = Math.max(widest + 56, W * 0.56);
-    const ph = lines.length * lineH + 24;
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
-    ctx.strokeStyle = m.accent;
-    ctx.lineWidth = 3;
-    ctx.fillRect(W / 2 - pw / 2, cyBase - ph / 2, pw, ph);
-    ctx.strokeRect(W / 2 - pw / 2, cyBase - ph / 2, pw, ph);
-    ctx.fillStyle = '#F8FAFC';
-    lines.forEach((l, i) => ctx.fillText(l, W / 2, startY + i * lineH));
-  } else if (style === 'b9_gray_handwritten') {
-    ctx.fillStyle = '#565656';
-    lines.forEach((l, i) => ctx.fillText(l, W / 2, startY + i * lineH));
-  } else if (style === 'b6_meme_outline') {
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 8;
-    ctx.strokeStyle = '#000000';
-    ctx.fillStyle = '#FFFDF5';
-    lines.forEach((l, i) => {
-      ctx.strokeText(l, W / 2, startY + i * lineH);
-      ctx.fillText(l, W / 2, startY + i * lineH);
-    });
-  } else {
-    const isDark = ['#111316', '#0d1014', '#120d1a', '#141824', '#0f172a', '#1c1612'].includes((m.bg || '').toLowerCase());
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = isDark ? 'rgba(10,12,16,0.9)' : (m.bg || '#FDFDFC');
-    ctx.fillStyle = isDark ? '#F8F5ED' : (m.text_color || '#191916');
-    lines.forEach((l, i) => {
-      ctx.strokeText(l, W / 2, startY + i * lineH);
-      ctx.fillText(l, W / 2, startY + i * lineH);
-    });
-  }
+  ctx.lineJoin = 'round';
+  ctx.miterLimit = 2;
+  lines.forEach((l, i) => {
+    const y = startY + i * lineH;
+    if (spec.hard) { // B4 hard offset shadow pass (text-shaped, not a box)
+      ctx.fillStyle = '#000';
+      ctx.fillText(l, W / 2 + spec.hard, y + spec.hard);
+    }
+    // Stroke pass carries the soft shadow; fill pass is shadow-free so the
+    // letterforms stay crisp instead of muddy.
+    ctx.shadowColor = spec.shadow;
+    ctx.shadowBlur = spec.blur;
+    ctx.shadowOffsetY = 2;
+    ctx.strokeStyle = spec.stroke;
+    ctx.lineWidth = spec.lw;
+    ctx.strokeText(l, W / 2, y);
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    if (spec.fill) {
+      ctx.fillStyle = spec.fill;
+    } else { // B8 gold gradient
+      const g = ctx.createLinearGradient(0, y - fontSize / 2, 0, y + fontSize / 2);
+      g.addColorStop(0, '#FEF3C7'); g.addColorStop(1, '#F59E0B');
+      ctx.fillStyle = g;
+    }
+    ctx.fillText(l, W / 2, y);
+  });
   ctx.restore();
 }
 
@@ -632,13 +682,20 @@ function drawSlideScene(slide, dt, duration, t, W, H) {
 
   drawBackground(m, W, H, t, isPortrait);
 
-  const padX = isPortrait ? 40 : 68;
-  const titleTop = isPortrait ? 56 : 34;
-  const captionReserved = isPortrait ? 185 : 108;
+  // DRAFT quick win: stage fills the frame (small margins), character large.
+  const padX = isPortrait ? 28 : 36;
+  const titleTop = isPortrait ? 44 : 26;
+  const captionReserved = isPortrait ? 160 : 92;
 
-  const titleFontSize = isPortrait ? 48 : (isSquare ? 44 : 42);
-  const titleFont = `800 ${titleFontSize}px ${pickFontFamily(m.font_title, slide.title)}`;
-  const titleLines = wrapText(slide.title, W - padX * 2, titleFont).slice(0, 2);
+  let titleFontSize = isPortrait ? 48 : (isSquare ? 44 : 42);
+  let titleFont = `800 ${titleFontSize}px ${pickFontFamily(m.font_title, slide.title)}`;
+  let titleLines = wrapText(slide.title, W - padX * 2, titleFont);
+  while (titleLines.length > 2 && titleFontSize > 28) {
+    titleFontSize -= 4;
+    titleFont = `800 ${titleFontSize}px ${pickFontFamily(m.font_title, slide.title)}`;
+    titleLines = wrapText(slide.title, W - padX * 2, titleFont);
+  }
+  titleLines = titleLines.slice(0, 2);
   const titleBlockH = titleLines.length * titleFontSize * 1.15 + (slide.subtitle ? 40 : 12);
 
   const stageX = padX;
@@ -655,7 +712,7 @@ function drawSlideScene(slide, dt, duration, t, W, H) {
   if (slide.subtitle) {
     const subFont = `700 ${isPortrait ? 20 : 17}px ${pickFontFamily('NotoSans', slide.subtitle)}`;
     ctx.font = subFont;
-    const sw = ctx.measureText(slide.subtitle).width + 26;
+    const sw = Math.min(W - padX * 2, ctx.measureText(slide.subtitle).width + 26);
     const sh = isPortrait ? 32 : 28;
     const sx = isPortrait ? (W - sw) / 2 : padX;
     ctx.fillStyle = m.accent;
@@ -713,7 +770,7 @@ function drawSlideScene(slide, dt, duration, t, W, H) {
     // TRUE IN-FRAME ANIMATION: IK Stickman acting + sequential animated cards + curved arrows!
     if (isPortrait) {
       // Portrait layout: Cards stacked in middle, IK Stickman character acting below
-      const puppetScale = 0.86;
+      const puppetScale = 1.25;
       const cardAreaH = stageH * 0.56;
       const nCards = Math.min(3, Math.max(1, cards.length));
       const gap = 14;
@@ -722,7 +779,7 @@ function drawSlideScene(slide, dt, duration, t, W, H) {
       cards.slice(0, nCards).forEach((c, idx) => {
         const delay = 0.15 + idx * 0.55;
         const enter = seg(dt, delay, delay + 0.45, 'outBack');
-        const fy = Math.sin(t * 2 + idx) * 3;
+        const fy = 0;
         const cy = stageY + idx * (cH + gap);
         drawAnimatedCard(c, stageX, cy, stageW, cH, enter, fy, m, tid);
         if (idx > 0) {
@@ -738,10 +795,10 @@ function drawSlideScene(slide, dt, duration, t, W, H) {
       ctx.restore();
     } else {
       // Landscape / Square: Left IK Stickman character + Right sequential animated cards
-      const leftW = stageW * 0.34;
+      const leftW = stageW * 0.38;
       const rightX = stageX + leftW + 24;
       const rightW = stageW - leftW - 24;
-      const puppetScale = Math.min(1.12, stageH / 280);
+      const puppetScale = Math.min(1.45, stageH / 215);
 
       const pupEnter = seg(dt, 0.05, 0.45, 'outCubic');
       ctx.save();
@@ -751,11 +808,11 @@ function drawSlideScene(slide, dt, duration, t, W, H) {
 
       if (mode === 'comparison_split' && cards.length >= 2) {
         const cardW = (rightW - 44) / 2;
-        const cardH = Math.min(260, stageH * 0.74);
+        const cardH = Math.min(210, stageH * 0.62);
         const cy = stageY + (stageH - cardH) / 2;
-        drawAnimatedCard(cards[0], rightX, cy, cardW, cardH, seg(dt, 0.18, 0.65, 'outBack'), Math.sin(t * 1.9) * 4, m, tid);
+        drawAnimatedCard(cards[0], rightX, cy, cardW, cardH, seg(dt, 0.18, 0.65, 'outBack'), 0, m, tid);
         drawAnimatedArrow(rightX + cardW + 4, cy + cardH / 2, rightX + cardW + 40, cy + cardH / 2, m.accent, seg(dt, 0.6, 1.1, 'outCubic'));
-        drawAnimatedCard(cards[1], rightX + cardW + 44, cy, cardW, cardH, seg(dt, 0.85, 1.35, 'outBack'), Math.sin(t * 1.9 + 1) * 4, m, tid);
+        drawAnimatedCard(cards[1], rightX + cardW + 44, cy, cardW, cardH, seg(dt, 0.85, 1.35, 'outBack'), 0, m, tid);
       } else {
         const nCards = Math.min(3, Math.max(1, cards.length));
         const gap = 16;
@@ -769,7 +826,7 @@ function drawSlideScene(slide, dt, duration, t, W, H) {
         cards.slice(0, nCards).forEach((c, idx) => {
           const delay = 0.2 + idx * 0.65;
           const enter = seg(dt, delay, delay + 0.48, 'outBack');
-          const fy = Math.sin(t * 2 + idx) * 3.5;
+          const fy = 0;
           const cy = startY + idx * (cH + gap);
           drawAnimatedCard(c, rightX, cy, rightW, cH, enter, fy, m, tid);
           if (idx > 0) {
@@ -782,7 +839,7 @@ function drawSlideScene(slide, dt, duration, t, W, H) {
     // PHOTO + CHARACTER STAGE (Uploaded photo or AI scene + animated IK Stickman + callout card!)
     const img = loadedImages.get(slide.id);
     const enterT = seg(dt, 0, 0.55, m.motion_preset === 'rubber_bounce' || m.motion_preset === 'meme_punch_cut' ? 'outBack' : 'outCubic');
-    const floatY = m.motion_preset === 'cozy_drift' || m.motion_preset === 'gentle_float' || m.motion_preset === 'breeze_parallax' ? Math.sin(t * 1.8) * 5 : 0;
+    const floatY = 0; // no idle float/sway
 
     ctx.save();
     ctx.globalAlpha *= enterT;
@@ -848,12 +905,12 @@ function drawSlideScene(slide, dt, duration, t, W, H) {
     }
 
     // Animated foreground corner stickman presenter + callout card
-    if (m.fx === 'corner_presenter' || cards.length) {
-      drawStickmanPuppet(stageW - 68, stageH - 14, 0.56, t, dt, slide.stickman_pose, m, tid);
+    if (m.fx === 'corner_presenter') {
+      drawStickmanPuppet(stageW - 84, stageH - 14, 0.72, t, dt, slide.stickman_pose, m, tid);
     }
-    if (cards.length) {
+    if (cards.length && m.fx === 'corner_presenter') {
       const cardEnter = seg(dt, 0.35, 0.85, 'outBack');
-      drawAnimatedCard(cards[0], 20, stageH - 116, Math.min(380, stageW * 0.62), 96, cardEnter, 0, m, tid);
+      drawAnimatedCard(cards[0], 20, stageH - 104, Math.min(340, stageW * (m.fx === 'corner_presenter' ? 0.5 : 0.44)), 84, cardEnter, 0, m, tid);
     }
     ctx.restore();
   }
@@ -862,22 +919,42 @@ function drawSlideScene(slide, dt, duration, t, W, H) {
     drawTelevisionFinish(W, H, 0.52);
   }
 
+  // This renderer is the Draft/Quick pipeline only - label it in-frame so a
+  // draft can never be mistaken for the Original Look (Jaanu Bridge) build.
+  ctx.save();
+  ctx.font = '700 15px NotoSans, sans-serif';
+  const draftLabel = 'DRAFT / QUICK';
+  const dlW = ctx.measureText(draftLabel).width + 22;
+  ctx.globalAlpha = 0.82;
+  ctx.fillStyle = 'rgba(17,17,17,0.72)';
+  drawRoundedRectPath(W - dlW - 14, 14, dlW, 28, 999);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#FDE68A';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(draftLabel, W - dlW / 2 - 14, 29);
+  ctx.restore();
+
   const activeCue = CONFIG.captions.find(c => t >= c.start && t < c.end);
   if (activeCue) {
     drawCaption(m, activeCue.text, (t - activeCue.start) / Math.max(0.1, activeCue.end - activeCue.start), W, H, isPortrait);
   }
 }
 
+const DESIGN_DIMS = { '16:9': [1280, 720], '9:16': [720, 1280], '1:1': [1080, 1080], '4:5': [864, 1080] };
 window.renderFrame = function(t) {
-  const W = CONFIG.width;
-  const H = CONFIG.height;
+  const [W, H] = DESIGN_DIMS[CONFIG.ratio] || [CONFIG.width, CONFIG.height];
   let slideIdx = CONFIG.slides.findIndex(s => t >= s.start && t < s.end);
   if (slideIdx === -1) slideIdx = CONFIG.slides.length - 1;
   const slide = CONFIG.slides[slideIdx];
   const dt = Math.max(0, t - slide.start);
   const dur = Math.max(0.2, slide.end - slide.start);
   ctx.resetTransform();
-  ctx.clearRect(0, 0, W, H);
+  ctx.clearRect(0, 0, CONFIG.width, CONFIG.height);
+  // Full HD output: draw the authored design space scaled up to the canvas
+  // (1920x1080 / 1080x1920 / 1080 short side) — same composition, crisper.
+  ctx.scale(CONFIG.width / W, CONFIG.height / H);
   drawSlideScene(slide, dt, dur, t, W, H);
 };
 

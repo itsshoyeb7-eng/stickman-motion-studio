@@ -25,11 +25,14 @@ BASE_DIR = Path(__file__).resolve().parent
 STAGE_TEMPLATE = BASE_DIR / "slide_stage.html"
 FONTS_DIR = BASE_DIR / "studio_data" / "fonts"
 
+# Full HD by default (Shoyeb rule): 1920x1080 / 1080x1920, other ratios at
+# a 1080px short side. The stage scales its authored design space up to
+# these dimensions, so composition is unchanged, just crisper.
 RATIO_DIMENSIONS: dict[str, tuple[int, int]] = {
-    "16:9": (1280, 720),
-    "9:16": (720, 1280),
+    "16:9": (1920, 1080),
+    "9:16": (1080, 1920),
     "1:1": (1080, 1080),
-    "4:5": (864, 1080),
+    "4:5": (1080, 1350),
 }
 
 
@@ -78,7 +81,7 @@ def synthesize_sfx_wav(sfx_events: list[dict[str, Any]], duration: float, out_wa
     for ev in sfx_events:
         kind = ev.get("kind", "pop")
         t0 = float(ev.get("time", 0.0))
-        gain = float(ev.get("gain", 0.22))
+        gain = float(ev.get("gain", 0.10))
         length = 0.52 if kind == "jingle" else (0.55 if kind == "chime" else (0.24 if kind == "paper" else 0.14))
         start_idx = max(0, int(t0 * rate))
         end_idx = min(total_samples, start_idx + int(length * rate))
@@ -87,9 +90,18 @@ def synthesize_sfx_wav(sfx_events: list[dict[str, Any]], duration: float, out_wa
             dt = (idx - start_idx) / rate
             env = math.exp(-dt * (8.0 if kind == "chime" else 22.0))
             if kind == "paper":
-                val = next_noise() * 0.55
+                # multi-pole smoothed noise: no hissy raw white noise
+                lp = getattr(synthesize_sfx_wav, "_lp", 0.0)
+                for _ in range(4):
+                    lp += 0.18 * (next_noise() - lp)
+                synthesize_sfx_wav._lp = lp
+                val = lp * 1.6
             elif kind == "tap":
-                val = next_noise() * 0.5 + math.sin(dt * 2 * math.pi * 170.0) * 0.45
+                lp = getattr(synthesize_sfx_wav, "_lp", 0.0)
+                for _ in range(4):
+                    lp += 0.25 * (next_noise() - lp)
+                synthesize_sfx_wav._lp = lp
+                val = lp * 1.2 + math.sin(dt * 2 * math.pi * 170.0) * 0.45
             elif kind == "chime":
                 val = math.sin(2 * math.pi * 880.0 * dt) * 0.65 + math.sin(2 * math.pi * 1320.0 * dt) * 0.25
             elif kind == "jingle":
@@ -149,7 +161,7 @@ def render_motion_video(
     """
     output_dir.mkdir(parents=True, exist_ok=True)
     ratio = project.get("ratio", "16:9")
-    width, height = RATIO_DIMENSIONS.get(ratio, (1280, 720))
+    width, height = RATIO_DIMENSIONS.get(ratio, (1920, 1080))
     fps = int(project.get("fps", 30))
     total_duration = float(project["duration"])
     total_frames = max(1, int(math.ceil(total_duration * fps)))
@@ -195,7 +207,7 @@ def render_motion_video(
 
     sfx_wav = output_dir / "sfx.wav"
     sfx_events = [
-        {"time": s["start"], "kind": s.get("sfx", "pop"), "gain": 0.22}
+        {"time": s["start"], "kind": s.get("sfx", "pop"), "gain": 0.10}
         for s in project["slides"]
     ]
     synthesize_sfx_wav(sfx_events, total_duration, sfx_wav)
@@ -205,7 +217,7 @@ def render_motion_video(
 
     if audio_segments:
         ff_args = ["ffmpeg", "-y", "-v", "error", "-i", str(sfx_wav)]
-        filter_parts: list[str] = ["[0:a]volume=0.85[sfx]"]
+        filter_parts: list[str] = ["[0:a]volume=0.5[sfx]"]
         mix_inputs = ["[sfx]"]
         for i, seg in enumerate(audio_segments, start=1):
             ff_args.extend(["-i", str(seg["audio_path"])])
@@ -213,7 +225,7 @@ def render_motion_video(
             filter_parts.append(f"[{i}:a]adelay={delay_ms}|{delay_ms}[v{i}]")
             mix_inputs.append(f"[v{i}]")
         filter_parts.append(
-            f"{''.join(mix_inputs)}amix=inputs={len(mix_inputs)}:normalize=0:duration=longest,alimiter=limit=0.97[aout]"
+            f"{''.join(mix_inputs)}amix=inputs={len(mix_inputs)}:normalize=0:duration=longest,loudnorm=I=-16:TP=-1.5:LRA=11,alimiter=limit=0.97[aout]"
         )
         ff_args.extend([
             "-filter_complex",
@@ -271,12 +283,16 @@ def render_motion_video(
         str(fps),
         "-i",
         "pipe:0",
+        # JPEG frames are full-range; convert to limited range so the
+        # output is true yuv420p (not yuvj420p) for phone/player compat.
+        "-vf",
+        "scale=in_range=pc:out_range=tv",
         "-c:v",
         "libx264",
         "-preset",
         "fast",
         "-crf",
-        "19",
+        "18",
         "-pix_fmt",
         "yuv420p",
         str(silent_mp4),
@@ -337,6 +353,10 @@ def render_motion_video(
             str(silent_mp4),
             "-i",
             str(mixed_audio),
+            "-map",
+            "0:v",
+            "-map",
+            "1:a",
             "-c:v",
             "copy",
             "-c:a",

@@ -42,11 +42,6 @@ PROVIDER_DEFAULTS = {
         "model": "openai",
         "label": "Direct Free AI (No Key Needed)",
     },
-    "muse": {
-        "base_url": "https://api.musevideos.io/v1",
-        "model": "muse-director-1",
-        "label": "Muse AI (Direct Connect)",
-    },
     "gemini": {
         "base_url": "https://generativelanguage.googleapis.com/v1beta",
         "model": "gemini-2.5-flash",
@@ -119,6 +114,16 @@ def _http_get_bytes(url: str, timeout: int = 35) -> bytes:
         ctx = ssl._create_unverified_context()
         with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
             return resp.read()
+
+
+def estimate_duration_seconds(text: str, language: str = "auto") -> float:
+    """Video length follows the script: ~2.4 words/sec narration pace.
+    Actual slide timing comes from real voice segment lengths at build time;
+    this estimate is for UI/job display only. No padding to a target."""
+    words = len([w for w in re.split(r"\s+", text.strip()) if w])
+    if words == 0:
+        return 0.0
+    return round(words / 2.4, 1)
 
 
 def detect_language(text: str) -> str:
@@ -199,7 +204,7 @@ def call_llm(
         blocks = resp.get("content", [])
         return "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
 
-    # OpenAI / Groq / OpenRouter / Muse AI / APIMart / Custom OpenAI-compatible
+    # OpenAI / Groq / OpenRouter / APIMart / Custom OpenAI-compatible
     url = base_url if base_url.endswith("/chat/completions") else f"{base_url}/chat/completions"
     resp = _http_post_json(
         url,
@@ -267,11 +272,11 @@ def _auto_scene_guidance(text: str, template: dict[str, Any]) -> tuple[int, str]
     else:
         # Group long scripts cleanly into natural beats
         if tid in ("B4", "B6"):
-            target = min(10, max(4, math.ceil(len(sentences) / 1.5)))
+            target = min(120, max(4, math.ceil(len(sentences) / 1.5)))
         elif tid in ("B1", "B2", "B5", "B9"):
-            target = min(9, max(3, math.ceil(len(sentences) / 2.0)))
+            target = min(120, max(3, math.ceil(len(sentences) / 2.0)))
         else:
-            target = min(8, max(3, math.ceil(len(sentences) / 2.0)))
+            target = min(120, max(3, math.ceil(len(sentences) / 2.0)))
 
     if tid in ("B1", "B5", "B9", "A1", "A2"):
         pref_mode = "Prefer 'character_cards' and 'comparison_split' where an animated stickman character acts inside the same frame while 2-3 explanatory cards & arrows draw sequentially."
@@ -334,7 +339,7 @@ def _offline_storyboard(
                     "cards": [
                         {"badge": "ধাপ ১", "title": "স্পষ্ট লক্ষ্য নির্ধারণ", "icon": "target"},
                         {"badge": "ধাপ ২", "title": "প্রতিদিন ১৫ মিনিট চর্চা", "icon": "clock"},
-                        {"badge": "ধাপ ৩", "title": "ফলাফল যাচাই", "icon": "chart"},
+                        {"badge": "ধাপ ৩", "title": "ফলাফল যাচাই", "icon": "target"},
                     ],
                 },
                 {
@@ -381,7 +386,7 @@ def _offline_storyboard(
                     "cards": [
                         {"badge": "STEP 1", "title": "Clear Trigger", "icon": "target"},
                         {"badge": "STEP 2", "title": "Tiny Daily Action", "icon": "clock"},
-                        {"badge": "STEP 3", "title": "Compound Payoff", "icon": "chart"},
+                        {"badge": "STEP 3", "title": "Compound Payoff", "icon": "target"},
                     ],
                 },
                 {
@@ -436,7 +441,7 @@ def _offline_storyboard(
         c2 = " ".join(words[mid:min(len(words), mid + 5)]).rstrip(".,!?।")
         cards = [{"badge": f"#{idx}.1", "title": c1 or title, "icon": "bulb"}]
         if c2:
-            cards.append({"badge": f"#{idx}.2", "title": c2, "icon": "chart"})
+            cards.append({"badge": f"#{idx}.2", "title": c2, "icon": "target"})
 
         slides.append({
             "id": idx,
@@ -489,7 +494,7 @@ Image Prompt Prefix: {style_prompt}
 Aspect Ratio: {ratio}
 Output Language for text/narration/cards: {lang_name}
 
-Decide the natural number of scenes (around {suggested_count} scenes, min 3, max 10) based on the user's input.
+Decide the natural number of scenes (around {suggested_count} scenes, min 3, no fixed cap - long scripts get more scenes; never truncate the script) based on the user's input.
 IMPORTANT: Do NOT just make static photo slides! Inside each frame, combine animated stickman character acting with animated cards/diagrams when appropriate.
 {mode_guidance}
 {"Note: User uploaded real photos, so prefer 'photo_character' mode where their photos animate alongside the stickman character." if has_uploaded_photos else ""}
@@ -543,7 +548,7 @@ Return strictly valid JSON:
         return _offline_storyboard(text, template, language=lang, has_uploaded_photos=has_uploaded_photos), f"{used_label} -> offline_parse_fallback"
 
     normalized: list[dict[str, Any]] = []
-    for i, s in enumerate(raw_scenes[:10], start=1):
+    for i, s in enumerate(raw_scenes[:120], start=1):
         cards = s.get("cards") if isinstance(s.get("cards"), list) else []
         clean_cards = [
             {
@@ -574,12 +579,80 @@ Return strictly valid JSON:
 
 def _ratio_to_image_dims(ratio: str) -> tuple[int, int]:
     return {
-        "16:9": (1280, 720),
-        "9:16": (720, 1280),
-        "1:1": (1024, 1024),
-        "4:5": (960, 1200),
-    }.get(ratio, (1280, 720))
+        "16:9": (1920, 1080),
+        "9:16": (1080, 1920),
+        "1:1": (1080, 1080),
+        "4:5": (1080, 1350),
+    }.get(ratio, (1920, 1080))
 
+
+
+def _template_scene_svg(tid: str, w: int, h: int, m: dict[str, Any]) -> str:
+    """Offline backdrop that actually resembles each template (no generic chart/arrow props)."""
+    accent = m.get("accent", "#DC2626"); accent2 = m.get("accent2", "#0284C7")
+    ink = m.get("text_color", "#191916"); card = m.get("card_bg", "#FFFFFF")
+    gy = h * 0.82
+    if tid == "A3":  # cave: walls, stalactites, tunnel, campfire, hay bed
+        return f"""<rect width="100%" height="100%" fill="#E7D6B8"/>
+        <path d="M0,0 H{w} V{h*0.16} L{w*0.86},{h*0.05} L{w*0.72},{h*0.18} L{w*0.58},{h*0.06} L{w*0.42},{h*0.17} L{w*0.28},{h*0.05} L{w*0.14},{h*0.16} L0,{h*0.07} Z" fill="#8A6B48"/>
+        <path d="M{w*0.80},{gy} V{h*0.30} Q{w*0.90},{h*0.16} {w},{h*0.30} V{gy} Z" fill="#2B2118"/>
+        <rect y="{gy}" width="{w}" height="{h-gy}" fill="#C9A876"/>
+        <ellipse cx="{w*0.30}" cy="{gy+8}" rx="{w*0.13}" ry="{h*0.035}" fill="#D9B96A"/>
+        <g stroke="#854D0E" stroke-width="7" stroke-linecap="round"><line x1="{w*0.10}" y1="{gy+6}" x2="{w*0.17}" y2="{gy-8}"/><line x1="{w*0.17}" y1="{gy+6}" x2="{w*0.10}" y2="{gy-8}"/></g>
+        <path d="M{w*0.135},{gy-58} Q{w*0.10},{gy-24} {w*0.135},{gy-10} Q{w*0.17},{gy-24} {w*0.135},{gy-58}" fill="#F97316"/>
+        <path d="M{w*0.135},{gy-38} Q{w*0.115},{gy-18} {w*0.135},{gy-10} Q{w*0.155},{gy-18} {w*0.135},{gy-38}" fill="#FACC15"/>
+        <circle cx="{w*0.07}" cy="{gy+16}" r="13" fill="#8A6B48"/><circle cx="{w*0.66}" cy="{gy+20}" r="17" fill="#8A6B48"/>"""
+    if tid == "A8":  # ghibli sky
+        return f"""<rect width="100%" height="100%" fill="#BFE3F7"/>
+        <g fill="#FFFFFF"><ellipse cx="{w*0.18}" cy="{h*0.18}" rx="{w*0.13}" ry="{h*0.07}"/><ellipse cx="{w*0.78}" cy="{h*0.14}" rx="{w*0.16}" ry="{h*0.08}"/><ellipse cx="{w*0.55}" cy="{h*0.26}" rx="{w*0.10}" ry="{h*0.05}"/></g>
+        <path d="M0,{gy} Q{w*0.3},{h*0.60} {w*0.55},{gy} T{w},{gy} V{h} H0 Z" fill="#7FB069"/>
+        <circle cx="{w*0.88}" cy="{h*0.16}" r="{h*0.055}" fill="#FDE68A"/>"""
+    if tid == "A9":  # voxel blocks
+        blocks = "".join(f'<rect x="{w*x}" y="{gy-h*hh}" width="{w*0.09}" height="{h*hh}" fill="{c}" stroke="#0F172A" stroke-width="3"/>'
+                         for x, hh, c in [(0.04,0.22,"#10B981"),(0.14,0.34,"#059669"),(0.78,0.28,"#F59E0B"),(0.88,0.18,"#10B981")])
+        return f'<rect y="{gy}" width="{w}" height="{h-gy}" fill="#14532D"/>{blocks}'
+    if tid == "B8":  # greek columns
+        cols = "".join(f'<g fill="#E7DCC8" stroke="#854D0E" stroke-width="3"><rect x="{w*x}" y="{h*0.18}" width="{w*0.045}" height="{gy-h*0.18}"/><rect x="{w*x-8}" y="{h*0.14}" width="{w*0.045+16}" height="{h*0.04}"/></g>'
+                       for x in (0.06,0.16,0.80,0.90))
+        return f'<rect width="100%" height="100%" fill="#3A2A1A"/><circle cx="{w*0.5}" cy="{h*0.2}" r="{h*0.09}" fill="#FACC15" opacity="0.85"/><rect y="{gy}" width="{w}" height="{h-gy}" fill="#292019"/>{cols}'
+    if tid == "A6":  # streetlight
+        return f"""<rect width="100%" height="100%" fill="#120D1A"/>
+        <path d="M{w*0.78},{h*0.08} L{w*0.30},{gy} H{w*0.96} Z" fill="#F59E0B" opacity="0.20"/>
+        <line x1="{w*0.80}" y1="{gy}" x2="{w*0.80}" y2="{h*0.10}" stroke="#F59E0B" stroke-width="6"/>
+        <circle cx="{w*0.80}" cy="{h*0.10}" r="16" fill="#FDE68A"/><rect y="{gy}" width="{w}" height="{h-gy}" fill="#1B1326"/>"""
+    if tid == "A5":  # historical building
+        return f"""<rect width="100%" height="100%" fill="#F5ECD7"/>
+        <g fill="#D9B96A" stroke="{ink}" stroke-width="3"><rect x="{w*0.06}" y="{h*0.34}" width="{w*0.20}" height="{gy-h*0.34}"/><path d="M{w*0.04},{h*0.34} L{w*0.16},{h*0.18} L{w*0.28},{h*0.34} Z" fill="#991B1B"/>
+        <rect x="{w*0.76}" y="{h*0.28}" width="{w*0.16}" height="{gy-h*0.28}"/><path d="M{w*0.74},{h*0.28} L{w*0.84},{h*0.14} L{w*0.94},{h*0.28} Z" fill="#991B1B"/></g>
+        <rect y="{gy}" width="{w}" height="{h-gy}" fill="#C9A876"/>"""
+    if tid in ("A4", "B2"):  # cozy room: window + plant + rug
+        return f"""<rect x="{w*0.07}" y="{h*0.16}" width="{w*0.15}" height="{h*0.26}" rx="14" fill="#FDE68A" stroke="{accent}" stroke-width="4"/>
+        <line x1="{w*0.145}" y1="{h*0.16}" x2="{w*0.145}" y2="{h*0.42}" stroke="{accent}" stroke-width="3"/>
+        <ellipse cx="{w*0.5}" cy="{gy+16}" rx="{w*0.30}" ry="{h*0.045}" fill="{accent}" opacity="0.18"/>
+        <path d="M{w*0.86},{gy} q-24,-70 6,-104 M{w*0.86},{gy} q26,-64 54,-84 M{w*0.86},{gy} v-96" stroke="{accent2}" stroke-width="6" fill="none" stroke-linecap="round"/>
+        <path d="M{w*0.825},{gy} h{w*0.07} l-8,{h*0.07} h-{w*0.054} Z" fill="{accent}"/>"""
+    if tid == "A7" or tid == "B6":  # street
+        return f"""<g fill="{card}" stroke="{ink}" stroke-width="3"><rect x="{w*0.04}" y="{h*0.30}" width="{w*0.16}" height="{gy-h*0.30}"/><rect x="{w*0.82}" y="{h*0.24}" width="{w*0.14}" height="{gy-h*0.24}"/></g>
+        <rect y="{gy}" width="{w}" height="{h-gy}" fill="{accent2}" opacity="0.35"/>
+        <circle cx="{w*0.88}" cy="{h*0.14}" r="{h*0.05}" fill="#FACC15" stroke="{ink}" stroke-width="3"/>"""
+    if tid == "B7":  # pixel theater
+        px = "".join(f'<rect x="{w*x}" y="{h*y}" width="18" height="18" fill="{c}"/>'
+                     for x,y,c in [(0.08,0.2,"#38BDF8"),(0.12,0.28,"#F472B6"),(0.86,0.2,"#F472B6"),(0.82,0.3,"#38BDF8"),(0.5,0.12,"#FACC15")])
+        return f'<rect width="100%" height="100%" fill="#141824"/><rect y="{gy}" width="{w}" height="{h-gy}" fill="#1E2436"/>{px}<rect x="0" width="{w*0.05}" height="{h}" fill="#7F1D1D"/><rect x="{w*0.95}" width="{w*0.05}" height="{h}" fill="#7F1D1D"/>'
+    if tid == "B3":  # retro tv glow
+        return f'<rect width="100%" height="100%" fill="#111316"/><ellipse cx="{w*0.5}" cy="{h*0.48}" rx="{w*0.34}" ry="{h*0.36}" fill="#E9EAEA" opacity="0.07"/><rect y="{gy}" width="{w}" height="{h-gy}" fill="#181B20"/>'
+    if tid == "B4":  # thriller shadow door light
+        return f'<rect width="100%" height="100%" fill="#0D1014"/><path d="M{w*0.78},{h*0.12} H{w*0.92} V{gy} H{w*0.78} Z" fill="#F8F5ED" opacity="0.16"/><rect y="{gy}" width="{w}" height="{h-gy}" fill="#14181F"/>'
+    if tid == "A2":  # studio UI cards (tech template: UI is on-topic)
+        return f"""<g fill="#FFFFFF" stroke="{accent}" stroke-width="3"><rect x="{w*0.06}" y="{h*0.18}" width="{w*0.17}" height="{h*0.20}" rx="16"/><rect x="{w*0.78}" y="{h*0.22}" width="{w*0.15}" height="{h*0.16}" rx="16"/></g>
+        <circle cx="{w*0.145}" cy="{h*0.28}" r="20" fill="{accent}" opacity="0.5"/><rect x="{w*0.81}" y="{h*0.28}" width="{w*0.09}" height="10" rx="5" fill="{accent2}" opacity="0.6"/>"""
+    if tid == "A1":  # bold metaphor: red sun / blue wave
+        return f'<circle cx="{w*0.84}" cy="{h*0.20}" r="{h*0.09}" fill="{accent}"/><path d="M0,{gy+10} Q{w*0.2},{gy-26} {w*0.4},{gy+10} T{w*0.8},{gy+10} T{w*1.2},{gy+10}" fill="none" stroke="{accent2}" stroke-width="8"/>'
+    if tid == "B5":  # stage spotlight
+        return f'<path d="M{w*0.5},0 L{w*0.22},{gy} H{w*0.78} Z" fill="{accent2}" opacity="0.14"/><rect y="{gy}" width="{w}" height="{h-gy}" fill="{ink}" opacity="0.08"/>'
+    # B1 / B9 paper: faint grid + one red emphasis circle (diagram templates)
+    grid = "".join(f'<line x1="{x}" y1="0" x2="{x}" y2="{h}" stroke="{ink}" stroke-width="1" opacity="0.05"/>' for x in range(64, w, 64))
+    return f'{grid}<circle cx="{w*0.80}" cy="{h*0.26}" r="{h*0.085}" fill="none" stroke="{accent}" stroke-width="5"/>'
 
 def build_procedural_stickman_svg(slide: dict[str, Any], template: dict[str, Any], width: int, height: int) -> str:
     """Create crisp style-authentic vector stickman + prop artwork as backdrop."""
@@ -613,13 +686,16 @@ def build_procedural_stickman_svg(slide: dict[str, Any], template: dict[str, Any
         l_arm, r_arm = "M 0 -55 L -58 -35 L -42 -68", "M 0 -55 L 64 -48"
         mouth = f'<path d="M -11 -113 Q 0 -104 11 -113" fill="none" stroke="{ink}" stroke-width="4" stroke-linecap="round"/>'
 
+    scene = _template_scene_svg(tid, width, height, m)
     extra_char = ""
-    if tid in ("B1", "A7"):
+    if tid == "A3":
+        extra_char = f'<path d="M -30 -146 L -40 -172 L -18 -158 L -12 -182 L 0 -162 L 12 -184 L 18 -160 L 36 -174 L 30 -144" fill="none" stroke="{ink}" stroke-width="4" stroke-linecap="round"/>'
+    elif tid in ("B1", "A7"):
         extra_char = f'<path d="M -8 -164 Q -18 -188 -2 -184 M 4 -165 Q 14 -192 22 -178" fill="none" stroke="{ink}" stroke-width="3.5" stroke-linecap="round"/>'
     elif tid == "A2":
         extra_char = f'<path d="M -34 -140 C -36 -178, 36 -178, 34 -140 Z" fill="#EF4444" stroke="{ink}" stroke-width="3.5"/>'
     elif tid == "A6":
-        extra_char = f'<path d="M -38 -105 C -46 -175, 46 -175, 38 -105 Z" fill="#F97316" opacity="0.9" stroke="{ink}" stroke-width="3"/>'
+        extra_char = f'<path d="M -36 -138 C -38 -176, 38 -176, 36 -138 L 24 -146 C 18 -164, -18 -164, -24 -146 Z" fill="#F97316" stroke="{ink}" stroke-width="3"/>'
     elif tid == "B4":
         extra_char = f'<circle cx="-48" cy="-20" r="9" fill="#FFFFFF" stroke="{ink}" stroke-width="3"/><circle cx="64" cy="-48" r="9" fill="#FFFFFF" stroke="{ink}" stroke-width="3"/>'
 
@@ -631,19 +707,10 @@ def build_procedural_stickman_svg(slide: dict[str, Any], template: dict[str, Any
 
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">
   <rect width="100%" height="100%" fill="{bg}"/>
-  <circle cx="{cx}" cy="{cy - 40 * scale}" r="{210 * scale}" fill="{accent}" opacity="0.06"/>
+  {scene}
   <ellipse cx="{cx}" cy="{cy + 95 * scale}" rx="{110 * scale}" ry="{16 * scale}" fill="{ink}" opacity="0.10"/>
-  <g transform="translate({cx + 150 * scale}, {cy - 80 * scale}) scale({scale})">
-    <rect x="-55" y="-55" width="110" height="82" rx="14" fill="{accent}" opacity="0.16" stroke="{accent}" stroke-width="3.5"/>
-    <polyline points="-35,5 -10,-18 12,-4 36,-32" fill="none" stroke="{accent}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="36" cy="-32" r="5" fill="{accent}"/>
-  </g>
-  <g transform="translate({cx - 165 * scale}, {cy - 105 * scale}) scale({scale})">
-    <circle cx="0" cy="0" r="34" fill="{accent2}" opacity="0.15" stroke="{accent2}" stroke-width="3.5"/>
-    <path d="M -10 -4 L 0 -18 L 10 -4 L 4 -4 L 4 14 L -4 14 L -4 -4 Z" fill="{accent2}"/>
-  </g>
   <g transform="translate({cx}, {cy}) scale({scale * 1.15})">
-    <path d="M 0 -92 L 0 5" stroke="{ink}" stroke-width="5.5" stroke-linecap="round"/>
+    {('<path d="M -20 -88 L 20 -88 L 26 22 L -26 22 Z" fill="#B45309" stroke="'+ink+'" stroke-width="3.5"/><circle cx="-9" cy="-52" r="5" fill="#451A03"/><circle cx="10" cy="-30" r="4.5" fill="#451A03"/><circle cx="-4" cy="-8" r="4" fill="#451A03"/>' if tid=="A3" else '<path d="M -20 -88 L 20 -88 L 26 22 L -26 22 Z" fill="#991B1B" stroke="'+ink+'" stroke-width="3.5"/>' if tid=="A5" else '<path d="M -20 -88 L 20 -88 L 26 22 L -26 22 Z" fill="#FEF3C7" stroke="'+ink+'" stroke-width="3.5"/>' if tid=="B8" else '<path d="M 0 -92 L 0 5" stroke="'+ink+'" stroke-width="5.5" stroke-linecap="round"/>')}
     <path d="M 0 5 L -34 78 M 0 5 L 34 78" stroke="{ink}" stroke-width="5.5" stroke-linecap="round"/>
     <path d="{l_arm} M {r_arm}" fill="none" stroke="{ink}" stroke-width="5.5" stroke-linecap="round"/>
     {head_shape}
@@ -655,7 +722,7 @@ def build_procedural_stickman_svg(slide: dict[str, Any], template: dict[str, Any
 </svg>"""
 
 
-def generate_slide_image(
+def generate_slide_image_with_status(
     slide: dict[str, Any],
     template: dict[str, Any],
     ratio: str,
@@ -667,11 +734,12 @@ def generate_slide_image(
     out_path.parent.mkdir(parents=True, exist_ok=True)
     if uploaded_path and uploaded_path.exists():
         out_path.write_bytes(uploaded_path.read_bytes())
-        return out_path
+        return out_path, "uploaded_photo"
 
     w, h = _ratio_to_image_dims(ratio)
     prompt = slide.get("image_prompt", "Minimalist stick figure illustration")
     provider = (image_provider or "builtin").lower().strip()
+    last_err = ""
 
     if provider == "gemini" and api_key.strip():
         try:
@@ -691,11 +759,11 @@ def generate_slide_image(
                     if inline and inline.get("data"):
                         png_path = out_path.with_suffix(".png")
                         png_path.write_bytes(base64.b64decode(inline["data"]))
-                        return png_path
-        except Exception:
-            pass
+                        return png_path, f"{provider}_image"
+        except Exception as exc:
+            last_err = str(exc)[:160]
 
-    if provider in ("openai", "muse", "apimart") and api_key.strip():
+    if provider in ("openai", "apimart") and api_key.strip():
         try:
             size = "1536x1024" if ratio == "16:9" else ("1024x1536" if ratio == "9:16" else "1024x1024")
             base = PROVIDER_DEFAULTS.get(provider, {}).get("base_url", "https://api.openai.com/v1").rstrip("/")
@@ -709,29 +777,37 @@ def generate_slide_image(
             if item.get("b64_json"):
                 png_path = out_path.with_suffix(".png")
                 png_path.write_bytes(base64.b64decode(item["b64_json"]))
-                return png_path
+                return png_path, f"{provider}_image"
             if item.get("url"):
                 png_path = out_path.with_suffix(".png")
                 png_path.write_bytes(_http_get_bytes(item["url"], timeout=45))
-                return png_path
-        except Exception:
-            pass
+                return png_path, f"{provider}_image"
+        except Exception as exc:
+            last_err = str(exc)[:160]
 
     if provider == "pollinations":
+      for attempt in range(2):
         try:
             encoded = urllib.parse.quote(prompt[:420])
-            url = f"https://image.pollinations.ai/prompt/{encoded}?width={w}&height={h}&nologo=true&seed={slide.get('id', 1) * 97}"
-            data = _http_get_bytes(url, timeout=45)
-            if len(data) > 5000:
+            url = f"https://image.pollinations.ai/prompt/{encoded}?width={w}&height={h}&nologo=true&seed={slide.get('id', 1) * 97 + attempt * 131}"
+            data = _http_get_bytes(url, timeout=60)
+            if len(data) > 5000 and (data[:3] == b"\xff\xd8\xff" or data[:8] == b"\x89PNG\r\n\x1a\n"):
                 jpg_path = out_path.with_suffix(".jpg")
                 jpg_path.write_bytes(data)
-                return jpg_path
-        except Exception:
-            pass
+                return jpg_path, "pollinations_free_image"
+            last_err = "free image endpoint returned non-image data"
+        except Exception as exc:
+            last_err = str(exc)[:160]
 
     svg_path = out_path.with_suffix(".svg")
     svg_path.write_text(build_procedural_stickman_svg(slide, template, w, h), encoding="utf-8")
-    return svg_path
+    status = "builtin_template_art" if provider in ("builtin", "") else f"builtin_fallback_after_{provider}_error: {last_err}"
+    return svg_path, status
+
+
+def generate_slide_image(slide, template, ratio, out_path, image_provider="builtin", api_key="", uploaded_path=None):
+    path, _status = generate_slide_image_with_status(slide, template, ratio, out_path, image_provider, api_key, uploaded_path)
+    return path
 
 
 async def _edge_tts_to_file(text: str, voice: str, mp3_path: Path) -> None:
@@ -756,7 +832,7 @@ def get_media_duration(file_path: Path) -> float:
     return float(res.stdout.strip())
 
 
-def generate_slide_audio(
+def generate_slide_audio_with_status(
     text: str,
     voice: str,
     out_mp3: Path,
@@ -766,7 +842,8 @@ def generate_slide_audio(
     out_mp3.parent.mkdir(parents=True, exist_ok=True)
     clean_text = text.strip()
     if not clean_text or voice == "none" or tts_provider == "none":
-        return 4.5
+        # duration still follows the script even without voice
+        return max(2.2, estimate_duration_seconds(clean_text)), "no_voice_selected"
 
     if tts_provider == "openai" and openai_key.strip():
         try:
@@ -779,10 +856,11 @@ def generate_slide_audio(
             )
             with urllib.request.urlopen(req, timeout=45) as resp:
                 out_mp3.write_bytes(resp.read())
-            return get_media_duration(out_mp3)
-        except Exception:
-            pass
+            return get_media_duration(out_mp3), "openai_tts"
+        except Exception as exc:
+            last_err = str(exc)[:160]
 
+    last_err = ""
     chosen_voice = voice if voice and voice != "none" else (
         "bn-BD-NabanitaNeural" if detect_language(clean_text) == "bn" else "en-US-BrianNeural"
     )
@@ -794,16 +872,22 @@ def generate_slide_audio(
         try:
             asyncio.run(_edge_tts_to_file(tts_text, chosen_voice, out_mp3))
             if out_mp3.exists() and out_mp3.stat().st_size > 200:
-                return get_media_duration(out_mp3)
-        except Exception:
+                return get_media_duration(out_mp3), f"edge_tts:{chosen_voice}"
+        except Exception as exc:
+            last_err = str(exc)[:200]
             if out_mp3.exists():
                 out_mp3.unlink(missing_ok=True)
             if attempt == 1 and chosen_voice != "en-US-BrianNeural" and detect_language(tts_text) != "bn":
                 chosen_voice = "en-US-BrianNeural"
 
-    # Graceful silent fallback if TTS service is temporarily unreachable
+    # Explicit fallback: caller must surface this, never silent
     est_words = max(4, len(tts_text.split()))
-    return round(max(3.2, min(12.0, est_words * 0.42)), 2)
+    return round(max(3.2, min(12.0, est_words * 0.42)), 2), f"voice_failed_no_audio: {last_err or 'TTS unreachable'}"
+
+
+def generate_slide_audio(text, voice, out_mp3, tts_provider="edge", openai_key=""):
+    dur, _status = generate_slide_audio_with_status(text, voice, out_mp3, tts_provider, openai_key)
+    return dur
 
 
 def split_semantic_captions(narration: str, start_time: float, duration: float) -> list[dict[str, Any]]:
