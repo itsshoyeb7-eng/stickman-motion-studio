@@ -51,6 +51,7 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 JOBS_DIR.mkdir(parents=True, exist_ok=True)
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 STATIC_DIR.mkdir(parents=True, exist_ok=True)
+PREVIEWS_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="Stickman Motion Studio")
 app.mount("/previews", StaticFiles(directory=str(PREVIEWS_DIR)), name="previews")
