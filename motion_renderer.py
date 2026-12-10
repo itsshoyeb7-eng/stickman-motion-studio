@@ -283,7 +283,12 @@ def render_motion_video(
     ]
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(channel="msedge")
+        # Edge is only present on some machines; fall back to Playwright's
+        # bundled Chromium so rendering works on Linux/macOS too.
+        try:
+            browser = p.chromium.launch(channel="msedge")
+        except Exception:
+            browser = p.chromium.launch()
         page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=1)
         page.goto(f"file:///{stage_html_path.resolve().as_posix()}")
         page.wait_for_function("() => window.__assetsReady === true", timeout=15000)
