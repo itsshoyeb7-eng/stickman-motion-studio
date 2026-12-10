@@ -1,0 +1,35 @@
+# Node / Build / Env / OS
+node_modules/
+dist/
+build/
+.env
+.DS_Store
+
+# Python & caches
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# Local runtime outputs, jobs, uploads, and API keys
+studio_data/settings.json
+studio_data/jobs/
+studio_data/uploads/
+studio_data/previews/*.gif
+studio_data/previews/*.jpg
+studio_data/fonts/
+
+# Rendered media & legacy outputs
+assets/
+output/
+raw_scenes/
+final_output/
+*.mp4
+*.mov
+*.mp3
+*.wav
+*.m4a
+*.png
+*.jpg
+!static/*.png
