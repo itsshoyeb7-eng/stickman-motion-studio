@@ -758,13 +758,14 @@ function renderTemplates() {
   const grid = document.getElementById('templateGrid');
   const items = ALL_TEMPLATES.filter(t => CURRENT_FILTER === 'ALL' || t.engine === CURRENT_FILTER);
   grid.innerHTML = items.map(t => {
-    const imgSrc = t.preview_gif || t.preview_thumb || '';
+    const imgSrc = t.preview_thumb || t.preview_gif || '';
+    const imgFallback = (t.preview_thumb && t.preview_gif) ? t.preview_gif : '';
     const m = t.motion || {};
     const selClass = t.id === SELECTED_TEMPLATE ? 'selected' : '';
     return `
       <div class="tpl-card ${selClass}" onclick="selectTemplate('${t.id}')">
         <div class="tpl-media">
-          ${imgSrc ? `<img src="${imgSrc}" loading="lazy" alt="${t.id} ${t.name}" />` : ''}
+          ${imgSrc ? `<img src="${imgSrc}" loading="lazy" alt="${t.id} ${t.name}" onerror="if(this.dataset.fb){this.onerror=null;this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';}" data-fb="${imgFallback}" />` : ''}
           <span class="tpl-id-badge">${t.id}</span>
           <span class="tpl-engine-tag">${t.engine_label || t.engine}</span>
         </div>
