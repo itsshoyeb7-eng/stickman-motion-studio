@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<style>
+  __FONT_FACES__
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<script>
+const CONFIG = __PROJECT_JSON__;
+const canvas = document.getElementById('stage');
+canvas.width = CONFIG.width;
+canvas.height = CONFIG.height;
+const ctx = canvas.getContext('2d');
+
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const EASE = {
+  linear: t => t,
+  outCubic: t => 1 - (1 - t) ** 3,
+  inOutCubic: t => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2),
+  outBack: t => 1 + 2.5 * (t - 1) ** 3 + 1.5 * (t - 1) ** 2,
+  smooth: t => t * t * (3 - 2 * t),
+};
+
+function seg(t, t0, t1, ease = 'outCubic') {
+  if (t <= t0) return 0;
+  if (t >= t1) return 1;
+  return (EASE[ease] || EASE.outCubic)((t - t0) / Math.max(1e-6, t1 - t0));
+}
+
+// 2-bone analytical Inverse Kinematics ported from kaomei/stickman-video-director
+function twoBoneIK(rootX, rootY, targetX, targetY, len1, len2, bendDir = 1) {
+  let dx = targetX - rootX;
+  let dy = targetY - rootY;
+  let dist = Math.hypot(dx, dy);
+  const minR = Math.abs(len1 - len2) + 2;
+  const maxR = len1 + len2 - 2;
+  if (dist < 1e-4) { dx = 1; dy = 0; dist = minR; }
+  if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; dist = maxR; }
+  else if (dist < minR) { dx = (dx / dist) * minR; dy = (dy / dist) * minR; dist = minR; }
+  const ux = dx / dist, uy = dy / dist;
+  const along = (len1 * len1 - len2 * len2 + dist * dist) / (2 * dist);
+  const h = Math.sqrt(Math.max(0, len1 * len1 - along * along));
+  const midX = rootX + along * ux - bendDir * h * uy;
+  const midY = rootY + along * uy + bendDir * h * ux;
+  return { rootX, rootY, midX, midY, endX: rootX + dx, endY: rootY + dy };
+}
+
+const loadedImages = new Map();
+window.__assetsReady = false;
+
+async function preloadAll() {
+  if (document.fonts && document.fonts.ready) {
+    await document.fonts.ready;
+  }
+  await Promise.all(CONFIG.slides.map(s => new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => { loadedImages.set(s.id, img); resolve(); };
+    img.onerror = () => { resolve(); };
+    img.src = s.image_data_uri || s.image_url;
+  })));
+  window.__assetsReady = true;
+}
+preloadAll();
+
+function pickFontFamily(logicalName, text) {
+  if (/[\u0980-\u09FF]/.test(text || '')) {
+    return `"Kalpurush", "NotoSans", sans-serif`;
+  }
+  const map = {
+    Caveat: `"Caveat", "NotoSans", cursive`,
+    Nunito: `"Nunito", "NotoSans", sans-serif`,
+    ArchivoBlack: `"ArchivoBlack", "NotoSans", sans-serif`,
+    Anton: `"Anton", "NotoSans", sans-serif`,
+    NotoSans: `"NotoSans", sans-serif`,
+  };
+  return map[logicalName] || `"NotoSans", sans-serif`;
+}
+
+function wrapText(text, maxWidth, fontStr) {
+  ctx.font = fontStr;
+  const words = (text || '').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const lines = [];
+  let line = '';
+  for (const w of words) {
+    const test = line ? `${line} ${w}` : w;
+    if (ctx.measureText(test).width > maxWidth && line) {
+      lines.push(line);
+      line = w;
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function drawRoundedRectPath(x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, rad);
+}
+
+function drawBackground(m, W, H, t, isPortrait) {
+  ctx.fillStyle = m.bg || '#FDFDFC';
+  ctx.fillRect(0, 0, W, H);
+
+  if (m.grid) {
+    ctx.save();
+    ctx.strokeStyle = m.grid_color || 'rgba(76, 90, 105, 0.055)';
+    ctx.lineWidth = 1;
+    const step = isPortrait ? 52 : 64;
+    if (CONFIG.template_id === 'A2') {
+      const horizonY = H * 0.62;
+      ctx.beginPath();
+      for (let i = -8; i <= 8; i++) {
+        ctx.moveTo(W / 2 + i * 70, horizonY);
+        ctx.lineTo(W / 2 + i * 230, H);
+      }
+      for (let y = horizonY; y <= H; y += 44) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(W, y);
+      }
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      for (let x = step / 2; x < W; x += step) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, H - (isPortrait ? 160 : 110));
+      }
+      for (let y = step / 2; y < H - (isPortrait ? 160 : 110); y += step) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(W, y);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  if (m.fx === 'amber_spotlight') {
+    const g = ctx.createRadialGradient(W * 0.52, H * 0.44, 40, W * 0.5, H * 0.48, Math.max(W, H) * 0.62);
+    g.addColorStop(0, 'rgba(245, 158, 11, 0.22)');
+    g.addColorStop(0.55, 'rgba(245, 158, 11, 0.05)');
+    g.addColorStop(1, 'rgba(10, 6, 15, 0.85)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  } else if (m.fx === 'warm_particles' || m.fx === 'sunbeam_particles' || m.fx === 'golden_sparkles') {
+    ctx.save();
+    const pColor = m.fx === 'golden_sparkles' ? 'rgba(250, 204, 21, 0.45)' : (m.fx === 'sunbeam_particles' ? 'rgba(255, 255, 255, 0.55)' : 'rgba(234, 88, 12, 0.20)');
+    ctx.fillStyle = pColor;
+    for (let i = 0; i < 16; i++) {
+      const seed = (i * 73 + 19) % 100;
+      const px = ((seed / 100) * W + Math.sin(t * 0.6 + i) * 28 + W) % W;
+      const py = (((i * 61) % 100) / 100 * H - t * 22 + H * 3) % H;
+      const r = 2 + (i % 3) * 1.6;
+      ctx.globalAlpha = 0.25 + 0.35 * Math.sin(t * 2 + i);
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+function drawStrokePath(points, width, color, progress) {
+  if (!points.length || progress <= 0) return;
+  const lengths = points.slice(1).map((pt, i) => Math.hypot(pt[0] - points[i][0], pt[1] - points[i][1]));
+  let left = lengths.reduce((a, b) => a + b, 0) * clamp(progress);
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(points[0][0], points[0][1]);
+  for (let i = 0; i < lengths.length && left > 0; i++) {
+    const f = Math.min(1, left / Math.max(0.001, lengths[i]));
+    ctx.lineTo(
+      points[i][0] + (points[i + 1][0] - points[i][0]) * f,
+      points[i][1] + (points[i + 1][1] - points[i][1]) * f
+    );
+    left -= lengths[i];
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Animated curved connector arrow between two points
+function drawAnimatedArrow(x0, y0, x1, y1, color, progress) {
+  if (progress <= 0.02) return;
+  const pts = [];
+  const steps = 22;
+  const isVertical = Math.abs(x1 - x0) < 15;
+  const midX = isVertical ? x0 + 16 : (x0 + x1) / 2;
+  const midY = isVertical ? (y0 + y1) / 2 : Math.min(y0, y1) - 24;
+  for (let i = 0; i <= steps; i++) {
+    const s = i / steps;
+    const px = (1 - s) * (1 - s) * x0 + 2 * (1 - s) * s * midX + s * s * x1;
+    const py = (1 - s) * (1 - s) * y0 + 2 * (1 - s) * s * midY + s * s * y1;
+    pts.push([px, py]);
+  }
+  drawStrokePath(pts, 4, color, progress);
+  if (progress > 0.9) {
+    const ang = Math.atan2(y1 - pts[steps - 2][1], x1 - pts[steps - 2][0]);
+    ctx.save();
+    ctx.translate(x1, y1);
+    ctx.rotate(ang);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-11, -7);
+    ctx.lineTo(0, 0);
+    ctx.lineTo(-11, 7);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// Articulated 2-Bone IK Stickman Puppet inside the scene!
+function drawStickmanPuppet(x, footY, scale, t, dt, pose, m, tid) {
+  ctx.save();
+  ctx.translate(x, footY);
+  ctx.scale(scale, scale);
+
+  const ink = m.text_color || '#191916';
+  const accent = m.accent || '#DC2626';
+  const darkBg = ['#111316', '#0d1014', '#120d1a', '#141824', '#0f172a', '#1c1612'].includes((m.bg || '').toLowerCase());
+  const headFill = tid === 'A1' ? (m.bg || '#FFFFFF') : (darkBg ? '#E9EAEA' : '#FDFBF7');
+  const bob = Math.sin(t * 4.2) * 3.5;
+  const blink = (t % 3.4) > 3.22;
+  const talk = Math.abs(Math.sin(t * 11));
+
+  // Ground shadow
+  ctx.fillStyle = darkBg ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.09)';
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 46, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const hipY = -84 - bob;
+  const shY = -160 - bob;
+  const headY = -205 - bob;
+
+  // 1. Two-Bone IK Legs
+  for (const side of [-1, 1]) {
+    const hx = side * 14;
+    const fx = side * 21;
+    const leg = twoBoneIK(hx, hipY, fx, 0, 44, 44, -1);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 6.5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(leg.rootX, leg.rootY);
+    ctx.lineTo(leg.midX, leg.midY);
+    ctx.lineTo(leg.endX, leg.endY);
+    ctx.stroke();
+
+    ctx.fillStyle = ink;
+    ctx.beginPath();
+    ctx.ellipse(leg.endX + 6, leg.endY, 10, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 2. Dynamic Hand Targets by Pose + Gesture Oscillation (kept clear of face!)
+  const gest = Math.sin(t * 4.8);
+  let lhTarget = { x: -48, y: shY + 52 + gest * 8 };
+  let rhTarget = { x: 68 + gest * 10, y: shY + 14 - gest * 10 };
+  if (pose === 'celebrating') {
+    lhTarget = { x: -64, y: shY - 58 + gest * 12 };
+    rhTarget = { x: 64, y: shY - 58 - gest * 12 };
+  } else if (pose === 'shocked') {
+    lhTarget = { x: -64, y: headY + 12 + gest * 4 };
+    rhTarget = { x: 64, y: headY + 12 - gest * 4 };
+  } else if (pose === 'thinking') {
+    lhTarget = { x: -38, y: hipY + 12 };
+    rhTarget = { x: 42, y: headY + 34 + gest * 3 };
+  } else if (pose === 'pointing') {
+    lhTarget = { x: -42, y: hipY + 16 };
+    rhTarget = { x: 92 + Math.sin(t * 5) * 6, y: shY - 10 };
+  }
+
+  const drawArm = (sx, target, bend) => {
+    const ik = twoBoneIK(sx, shY, target.x, target.y, 48, 46, bend);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(ik.rootX, ik.rootY);
+    ctx.lineTo(ik.midX, ik.midY);
+    ctx.lineTo(ik.endX, ik.endY);
+    ctx.stroke();
+
+    ctx.fillStyle = tid === 'B4' ? '#FFFFFF' : headFill;
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(ik.endX, ik.endY, tid === 'B4' ? 9 : 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  };
+
+  // Back arm
+  drawArm(-18, lhTarget, 1);
+
+  // Spine / Torso (A2 yellow tee or A6 orange hoodie or clean stick spine)
+  if (tid === 'A2') {
+    ctx.fillStyle = '#FACC15';
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 3.5;
+    drawRoundedRectPath(-18, shY - 8, 36, 78, 12);
+    ctx.fill();
+    ctx.stroke();
+  } else if (tid === 'A6') {
+    ctx.fillStyle = '#F97316';
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 3.5;
+    drawRoundedRectPath(-20, shY - 10, 40, 82, 14);
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 6.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, hipY);
+    ctx.lineTo(0, shY - 6);
+    ctx.stroke();
+  }
+
+  // Head
+  const headTilt = Math.sin(t * 2.3) * 0.05;
+  ctx.save();
+  ctx.translate(0, headY);
+  ctx.rotate(headTilt);
+  ctx.fillStyle = headFill;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 4;
+  if (tid === 'A9' || tid === 'B7') {
+    drawRoundedRectPath(-34, -34, 68, 68, 6);
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.arc(0, 0, 35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Signature style head details
+  if (tid === 'B1' || tid === 'A7') {
+    ctx.beginPath();
+    ctx.moveTo(-6, -34);
+    ctx.quadraticCurveTo(-16, -54, -2, -49);
+    ctx.moveTo(4, -35);
+    ctx.quadraticCurveTo(14, -56, 21, -43);
+    ctx.stroke();
+  } else if (tid === 'A2') {
+    ctx.fillStyle = '#EF4444';
+    ctx.beginPath();
+    ctx.arc(0, -14, 34, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Eyes
+  ctx.fillStyle = ink;
+  if (blink) {
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(-14, -4);
+    ctx.lineTo(-4, -4);
+    ctx.moveTo(6, -4);
+    ctx.lineTo(16, -4);
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.ellipse(-7, -5, 3.2, 5.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(9, -5, 3.2, 5.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Talking / Expressive Mouth
+  ctx.lineWidth = 2.8;
+  if (pose === 'shocked') {
+    ctx.beginPath();
+    ctx.ellipse(2, 13, 6.5, 8.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (pose === 'celebrating') {
+    ctx.beginPath();
+    ctx.arc(2, 9, 10, 0.15, Math.PI - 0.15);
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.ellipse(2, 13, 6, 1.8 + talk * 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Front arm
+  drawArm(18, rhTarget, -1);
+  ctx.restore();
+}
+
+function drawCardIcon(icon, cx, cy, color, accent2) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 3.2;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (icon === 'check') {
+    ctx.strokeStyle = '#16A34A';
+    ctx.beginPath();
+    ctx.moveTo(-11, 1);
+    ctx.lineTo(-3, 10);
+    ctx.lineTo(13, -9);
+    ctx.stroke();
+  } else if (icon === 'x' || icon === 'alert') {
+    ctx.strokeStyle = '#DC2626';
+    if (icon === 'x') {
+      ctx.beginPath();
+      ctx.moveTo(-9, -9); ctx.lineTo(9, 9);
+      ctx.moveTo(9, -9); ctx.lineTo(-9, 9);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(0, -11); ctx.lineTo(0, 3);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 10, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (icon === 'chart') {
+    ctx.beginPath();
+    ctx.moveTo(-13, 9);
+    ctx.lineTo(-4, 0);
+    ctx.lineTo(3, 5);
+    ctx.lineTo(13, -9);
+    ctx.stroke();
+  } else if (icon === 'clock') {
+    ctx.beginPath();
+    ctx.arc(0, 0, 13, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(0, -8);
+    ctx.moveTo(0, 0); ctx.lineTo(6, 4);
+    ctx.stroke();
+  } else if (icon === 'target') {
+    ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill();
+  } else {
+    // bulb / trophy
+    ctx.strokeStyle = accent2 || color;
+    ctx.beginPath();
+    ctx.arc(0, -3, 10, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-5, 9); ctx.lineTo(5, 9);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawAnimatedCard(card, x, y, w, h, enterProg, floatY, m, tid) {
+  if (enterProg <= 0.01) return;
+  ctx.save();
+  const s = lerp(0.84, 1, enterProg);
+  ctx.globalAlpha *= clamp(enterProg * 1.4);
+  ctx.translate(x + w / 2, y + h / 2 + floatY);
+  ctx.scale(s, s);
+  ctx.translate(-w / 2, -h / 2);
+
+  // Card background & shadow
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.14)';
+  ctx.shadowBlur = 20;
+  ctx.shadowOffsetY = 8;
+  ctx.fillStyle = m.card_bg || '#FFFFFF';
+  drawRoundedRectPath(0, 0, w, h, m.border_radius ?? 16);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.strokeStyle = m.card_border || '#191916';
+  ctx.lineWidth = Math.max(2, m.border_width || 2.5);
+  drawRoundedRectPath(0, 0, w, h, m.border_radius ?? 16);
+  ctx.stroke();
+
+  // Icon badge circle
+  const iconR = Math.min(26, h * 0.28);
+  const ix = 20 + iconR;
+  const iy = h / 2;
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+  ctx.beginPath();
+  ctx.arc(ix, iy, iconR, 0, Math.PI * 2);
+  ctx.fill();
+  drawCardIcon(card.icon || 'bulb', ix, iy, m.accent, m.accent2);
+
+  // Badge pill + Card title
+  const textX = ix + iconR + 18;
+  const textMaxW = Math.max(80, w - textX - 18);
+
+  if (card.badge) {
+    const bFont = `700 13px ${pickFontFamily('NotoSans', card.badge)}`;
+    ctx.font = bFont;
+    const bw = Math.min(textMaxW, ctx.measureText(card.badge).width + 18);
+    ctx.fillStyle = m.accent;
+    drawRoundedRectPath(textX, 14, bw, 24, 999);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(card.badge, textX + bw / 2, 26);
+  }
+
+  const cFontSize = Math.min(24, Math.max(17, Math.round(h * 0.22)));
+  const cFont = `700 ${cFontSize}px ${pickFontFamily(m.font_title, card.title)}`;
+  const cLines = wrapText(card.title, textMaxW, cFont).slice(0, 2);
+  ctx.font = cFont;
+  ctx.fillStyle = m.text_color || '#191916';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  const startTextY = card.badge ? 46 : (h - cLines.length * cFontSize * 1.2) / 2;
+  cLines.forEach((ln, idx) => {
+    ctx.fillText(ln, textX, startTextY + idx * cFontSize * 1.2);
+  });
+
+  ctx.restore();
+}
+
+function drawTelevisionFinish(W, H, intensity = 0.45) {
+  ctx.save();
+  ctx.fillStyle = `rgba(0,0,0,${0.18 * intensity})`;
+  const step = Math.max(3, Math.round(H / 180));
+  for (let y = 0; y < H; y += step) ctx.fillRect(0, y, W, 1);
+  const vig = ctx.createRadialGradient(W / 2, H / 2, W * 0.22, W / 2, H / 2, Math.max(W, H) * 0.72);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, `rgba(0,0,0,${0.48 * intensity})`);
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+
+function drawCaption(m, cueText, cueProgress, W, H, isPortrait) {
+  if (!cueText) return;
+  const tid = CONFIG.template_id;
+  const style = m.caption_style || 'clean_band';
+  const fontSize = isPortrait ? 38 : 34;
+  const fontFam = pickFontFamily(m.font_caption, cueText);
+  const weight = (style === 'b6_meme_outline' || style === 'b5_bold_explainer') ? 800 : 600;
+  const fontStr = `${weight} ${fontSize}px ${fontFam}`;
+  const maxW = W * (isPortrait ? 0.86 : 0.84);
+  const lines = wrapText(style === 'b3_uppercase_tv' || style === 'b6_meme_outline' ? cueText.toUpperCase() : cueText, maxW, fontStr).slice(0, 2);
+
+  const cyBase = isPortrait ? H - 110 : H - 54;
+  const lineH = fontSize * 1.25;
+  const startY = cyBase - ((lines.length - 1) * lineH) / 2;
+
+  ctx.save();
+  const fade = seg(cueProgress, 0, 0.14, 'outCubic');
+  ctx.globalAlpha *= fade;
+  if (tid === 'B4') ctx.translate(0, 12 * (1 - fade));
+  ctx.font = fontStr;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  if (style === 'b2_ivory_pill' || style === 'ivory_pill' || style === 'glass_pill') {
+    const widest = Math.max(...lines.map(l => ctx.measureText(l).width));
+    const pw = widest + 48;
+    const ph = lines.length * lineH + 22;
+    ctx.fillStyle = style === 'glass_pill' ? 'rgba(255,255,255,0.88)' : 'rgba(249,246,235,0.95)';
+    ctx.strokeStyle = style === 'glass_pill' ? m.accent : 'rgba(43,38,34,0.22)';
+    ctx.lineWidth = 2;
+    drawRoundedRectPath(W / 2 - pw / 2, cyBase - ph / 2, pw, ph, 16);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#2B2622';
+    lines.forEach((l, i) => ctx.fillText(l, W / 2, startY + i * lineH));
+  } else if (style === 'b7_pixel_dialog' || style === 'hud_box') {
+    const widest = Math.max(...lines.map(l => ctx.measureText(l).width));
+    const pw = Math.max(widest + 56, W * 0.56);
+    const ph = lines.length * lineH + 24;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.strokeStyle = m.accent;
+    ctx.lineWidth = 3;
+    ctx.fillRect(W / 2 - pw / 2, cyBase - ph / 2, pw, ph);
+    ctx.strokeRect(W / 2 - pw / 2, cyBase - ph / 2, pw, ph);
+    ctx.fillStyle = '#F8FAFC';
+    lines.forEach((l, i) => ctx.fillText(l, W / 2, startY + i * lineH));
+  } else if (style === 'b9_gray_handwritten') {
+    ctx.fillStyle = '#565656';
+    lines.forEach((l, i) => ctx.fillText(l, W / 2, startY + i * lineH));
+  } else if (style === 'b6_meme_outline') {
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = '#000000';
+    ctx.fillStyle = '#FFFDF5';
+    lines.forEach((l, i) => {
+      ctx.strokeText(l, W / 2, startY + i * lineH);
+      ctx.fillText(l, W / 2, startY + i * lineH);
+    });
+  } else {
+    const isDark = ['#111316', '#0d1014', '#120d1a', '#141824', '#0f172a', '#1c1612'].includes((m.bg || '').toLowerCase());
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = isDark ? 'rgba(10,12,16,0.9)' : (m.bg || '#FDFDFC');
+    ctx.fillStyle = isDark ? '#F8F5ED' : (m.text_color || '#191916');
+    lines.forEach((l, i) => {
+      ctx.strokeText(l, W / 2, startY + i * lineH);
+      ctx.fillText(l, W / 2, startY + i * lineH);
+    });
+  }
+  ctx.restore();
+}
+
+function drawSlideScene(slide, dt, duration, t, W, H) {
+  const m = CONFIG.motion;
+  const tid = CONFIG.template_id;
+  const isPortrait = H > W;
+  const isSquare = Math.abs(W - H) < 40;
+
+  drawBackground(m, W, H, t, isPortrait);
+
+  const padX = isPortrait ? 40 : 68;
+  const titleTop = isPortrait ? 56 : 34;
+  const captionReserved = isPortrait ? 185 : 108;
+
+  const titleFontSize = isPortrait ? 48 : (isSquare ? 44 : 42);
+  const titleFont = `800 ${titleFontSize}px ${pickFontFamily(m.font_title, slide.title)}`;
+  const titleLines = wrapText(slide.title, W - padX * 2, titleFont).slice(0, 2);
+  const titleBlockH = titleLines.length * titleFontSize * 1.15 + (slide.subtitle ? 40 : 12);
+
+  const stageX = padX;
+  const stageY = titleTop + titleBlockH + 14;
+  const stageW = W - padX * 2;
+  const stageH = Math.max(240, H - stageY - captionReserved);
+
+  // 1. Kinetic Title & Subtitle + Hand-Drawn Underline
+  ctx.save();
+  const tEnter = seg(dt, 0.02, 0.42, 'outCubic');
+  ctx.globalAlpha = tEnter;
+  ctx.translate(0, (1 - tEnter) * 16);
+
+  if (slide.subtitle) {
+    const subFont = `700 ${isPortrait ? 20 : 17}px ${pickFontFamily('NotoSans', slide.subtitle)}`;
+    ctx.font = subFont;
+    const sw = ctx.measureText(slide.subtitle).width + 26;
+    const sh = isPortrait ? 32 : 28;
+    const sx = isPortrait ? (W - sw) / 2 : padX;
+    ctx.fillStyle = m.accent;
+    drawRoundedRectPath(sx, titleTop, sw, sh, 999);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(slide.subtitle, sx + sw / 2, titleTop + sh / 2 + 1);
+  }
+
+  const headingY = titleTop + (slide.subtitle ? (isPortrait ? 44 : 38) : 0);
+  ctx.font = titleFont;
+  ctx.textAlign = isPortrait ? 'center' : 'left';
+  ctx.textBaseline = 'top';
+  const tx = isPortrait ? W / 2 : padX;
+
+  titleLines.forEach((line, idx) => {
+    const ly = headingY + idx * titleFontSize * 1.15;
+    if (tid === 'B4') {
+      ctx.fillStyle = '#050608';
+      ctx.fillText(line, tx + 3, ly + 4);
+      ctx.fillStyle = idx === 1 ? m.accent : m.text_color;
+    } else if (tid === 'B8') {
+      const grad = ctx.createLinearGradient(0, ly, 0, ly + titleFontSize);
+      grad.addColorStop(0, '#FEF3C7');
+      grad.addColorStop(1, '#F59E0B');
+      ctx.fillStyle = grad;
+    } else {
+      ctx.fillStyle = m.text_color;
+    }
+    ctx.fillText(line, tx, ly);
+  });
+
+  if ((m.fx === 'hand_underline_arrow' || m.fx === 'pen_cursor_draw') && titleLines.length) {
+    const uProgress = seg(dt, 0.2, 0.85, 'outCubic');
+    const firstW = Math.min(stageW * 0.78, ctx.measureText(titleLines[0]).width);
+    const ux0 = isPortrait ? (W - firstW) / 2 : padX;
+    const uy = headingY + titleLines.length * titleFontSize * 1.12;
+    drawStrokePath(
+      [[ux0, uy], [ux0 + firstW * 0.3, uy - 3], [ux0 + firstW * 0.65, uy + 3], [ux0 + firstW, uy - 2]],
+      5,
+      m.accent,
+      uProgress
+    );
+  }
+  ctx.restore();
+
+  // 2. Scene Mode Dispatch (In-Frame Multi-Card + IK Character vs Photo Stage)
+  const mode = slide.scene_mode || 'character_cards';
+  const cards = slide.cards || [];
+  const progress = clamp(dt / Math.max(0.5, duration));
+
+  if (mode === 'character_cards' || (mode === 'comparison_split' && cards.length >= 2)) {
+    // TRUE IN-FRAME ANIMATION: IK Stickman acting + sequential animated cards + curved arrows!
+    if (isPortrait) {
+      // Portrait layout: Cards stacked in middle, IK Stickman character acting below
+      const puppetScale = 0.86;
+      const cardAreaH = stageH * 0.56;
+      const nCards = Math.min(3, Math.max(1, cards.length));
+      const gap = 14;
+      const cH = Math.min(130, (cardAreaH - gap * (nCards - 1)) / nCards);
+
+      cards.slice(0, nCards).forEach((c, idx) => {
+        const delay = 0.15 + idx * 0.55;
+        const enter = seg(dt, delay, delay + 0.45, 'outBack');
+        const fy = Math.sin(t * 2 + idx) * 3;
+        const cy = stageY + idx * (cH + gap);
+        drawAnimatedCard(c, stageX, cy, stageW, cH, enter, fy, m, tid);
+        if (idx > 0) {
+          const arrowP = seg(dt, delay - 0.15, delay + 0.25, 'outCubic');
+          drawAnimatedArrow(W / 2, cy - gap, W / 2, cy - 2, m.accent, arrowP);
+        }
+      });
+
+      const pupEnter = seg(dt, 0.05, 0.45, 'outCubic');
+      ctx.save();
+      ctx.globalAlpha *= pupEnter;
+      drawStickmanPuppet(W / 2, stageY + stageH - 12, puppetScale, t, dt, slide.stickman_pose, m, tid);
+      ctx.restore();
+    } else {
+      // Landscape / Square: Left IK Stickman character + Right sequential animated cards
+      const leftW = stageW * 0.34;
+      const rightX = stageX + leftW + 24;
+      const rightW = stageW - leftW - 24;
+      const puppetScale = Math.min(1.12, stageH / 280);
+
+      const pupEnter = seg(dt, 0.05, 0.45, 'outCubic');
+      ctx.save();
+      ctx.globalAlpha *= pupEnter;
+      drawStickmanPuppet(stageX + leftW * 0.48, stageY + stageH - 18, puppetScale, t, dt, slide.stickman_pose, m, tid);
+      ctx.restore();
+
+      if (mode === 'comparison_split' && cards.length >= 2) {
+        const cardW = (rightW - 44) / 2;
+        const cardH = Math.min(260, stageH * 0.74);
+        const cy = stageY + (stageH - cardH) / 2;
+        drawAnimatedCard(cards[0], rightX, cy, cardW, cardH, seg(dt, 0.18, 0.65, 'outBack'), Math.sin(t * 1.9) * 4, m, tid);
+        drawAnimatedArrow(rightX + cardW + 4, cy + cardH / 2, rightX + cardW + 40, cy + cardH / 2, m.accent, seg(dt, 0.6, 1.1, 'outCubic'));
+        drawAnimatedCard(cards[1], rightX + cardW + 44, cy, cardW, cardH, seg(dt, 0.85, 1.35, 'outBack'), Math.sin(t * 1.9 + 1) * 4, m, tid);
+      } else {
+        const nCards = Math.min(3, Math.max(1, cards.length));
+        const gap = 16;
+        const cH = Math.min(138, (stageH - gap * (nCards - 1)) / nCards);
+        const totalCardsH = nCards * cH + (nCards - 1) * gap;
+        const startY = stageY + (stageH - totalCardsH) / 2;
+
+        // Arrow from stickman hand to first card
+        drawAnimatedArrow(stageX + leftW * 0.72, stageY + stageH * 0.48, rightX - 10, startY + cH * 0.5, m.accent, seg(dt, 0.25, 0.75, 'outCubic'));
+
+        cards.slice(0, nCards).forEach((c, idx) => {
+          const delay = 0.2 + idx * 0.65;
+          const enter = seg(dt, delay, delay + 0.48, 'outBack');
+          const fy = Math.sin(t * 2 + idx) * 3.5;
+          const cy = startY + idx * (cH + gap);
+          drawAnimatedCard(c, rightX, cy, rightW, cH, enter, fy, m, tid);
+          if (idx > 0) {
+            drawAnimatedArrow(rightX + rightW / 2, cy - gap, rightX + rightW / 2, cy - 2, m.accent, seg(dt, delay - 0.2, delay + 0.25, 'outCubic'));
+          }
+        });
+      }
+    }
+  } else {
+    // PHOTO + CHARACTER STAGE (Uploaded photo or AI scene + animated IK Stickman + callout card!)
+    const img = loadedImages.get(slide.id);
+    const enterT = seg(dt, 0, 0.55, m.motion_preset === 'rubber_bounce' || m.motion_preset === 'meme_punch_cut' ? 'outBack' : 'outCubic');
+    const floatY = m.motion_preset === 'cozy_drift' || m.motion_preset === 'gentle_float' || m.motion_preset === 'breeze_parallax' ? Math.sin(t * 1.8) * 5 : 0;
+
+    ctx.save();
+    ctx.globalAlpha *= enterT;
+    ctx.translate(stageX + stageW / 2, stageY + stageH / 2 + floatY);
+    ctx.scale(lerp(0.92, 1, enterT), lerp(0.92, 1, enterT));
+    ctx.translate(-stageW / 2, -stageH / 2);
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.16)';
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetY = 10;
+    ctx.fillStyle = m.card_bg || '#FFFFFF';
+    drawRoundedRectPath(0, 0, stageW, stageH, m.border_radius ?? 18);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    if (m.transition === 'radial_gold_wipe' && dt < 0.85) {
+      const rProg = seg(dt, 0, 0.8, 'outCubic');
+      ctx.beginPath();
+      ctx.arc(stageW / 2, stageH / 2, Math.hypot(stageW, stageH) * rProg, 0, Math.PI * 2);
+      ctx.clip();
+    } else if (m.transition === 'sketch_wipe' && dt < 0.85) {
+      ctx.beginPath();
+      ctx.rect(0, 0, stageW * seg(dt, 0.05, 0.8, 'inOutCubic'), stageH);
+      ctx.clip();
+    } else {
+      drawRoundedRectPath(0, 0, stageW, stageH, m.border_radius ?? 18);
+      ctx.clip();
+    }
+
+    ctx.fillStyle = m.card_bg || '#FFFFFF';
+    ctx.fillRect(0, 0, stageW, stageH);
+
+    if (img && img.width > 0) {
+      const baseScale = Math.max(stageW / img.width, stageH / img.height);
+      const mot = slide.motion || 'ken_burns_in';
+      let zoom = lerp(1.02, 1.12, progress);
+      let panX = lerp(-8, 8, progress);
+      let panY = 0;
+      if (mot === 'ken_burns_out') { zoom = lerp(1.13, 1.02, progress); panY = lerp(-10, 8, progress); }
+      else if (mot === 'pan_right') { zoom = 1.11; panX = lerp(-24, 24, progress); }
+      else if (mot === 'pan_left') { zoom = 1.11; panX = lerp(24, -24, progress); }
+      const drawW = img.width * baseScale * zoom;
+      const drawH = img.height * baseScale * zoom;
+      ctx.drawImage(img, (stageW - drawW) / 2 + panX, (stageH - drawH) / 2 + panY, drawW, drawH);
+    }
+
+    if (m.fx === 'thriller_vignette') {
+      const vg = ctx.createLinearGradient(0, 0, 0, stageH);
+      vg.addColorStop(0, 'rgba(10,12,14,0.4)');
+      vg.addColorStop(1, 'rgba(10,12,14,0.72)');
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, stageW, stageH);
+    }
+    ctx.restore();
+
+    if (m.border_width > 0) {
+      ctx.strokeStyle = m.card_border || '#191916';
+      ctx.lineWidth = m.border_width;
+      drawRoundedRectPath(0, 0, stageW, stageH, m.border_radius ?? 18);
+      ctx.stroke();
+    }
+
+    // Animated foreground corner stickman presenter + callout card
+    if (m.fx === 'corner_presenter' || cards.length) {
+      drawStickmanPuppet(stageW - 68, stageH - 14, 0.56, t, dt, slide.stickman_pose, m, tid);
+    }
+    if (cards.length) {
+      const cardEnter = seg(dt, 0.35, 0.85, 'outBack');
+      drawAnimatedCard(cards[0], 20, stageH - 116, Math.min(380, stageW * 0.62), 96, cardEnter, 0, m, tid);
+    }
+    ctx.restore();
+  }
+
+  if (m.fx === 'crt_scanlines') {
+    drawTelevisionFinish(W, H, 0.52);
+  }
+
+  const activeCue = CONFIG.captions.find(c => t >= c.start && t < c.end);
+  if (activeCue) {
+    drawCaption(m, activeCue.text, (t - activeCue.start) / Math.max(0.1, activeCue.end - activeCue.start), W, H, isPortrait);
+  }
+}
+
+window.renderFrame = function(t) {
+  const W = CONFIG.width;
+  const H = CONFIG.height;
+  let slideIdx = CONFIG.slides.findIndex(s => t >= s.start && t < s.end);
+  if (slideIdx === -1) slideIdx = CONFIG.slides.length - 1;
+  const slide = CONFIG.slides[slideIdx];
+  const dt = Math.max(0, t - slide.start);
+  const dur = Math.max(0.2, slide.end - slide.start);
+  ctx.resetTransform();
+  ctx.clearRect(0, 0, W, H);
+  drawSlideScene(slide, dt, dur, t, W, H);
+};
+
+if (CONFIG.slides.length) {
+  setTimeout(() => { if (window.__assetsReady) window.renderFrame(0.8); }, 150);
+}
+</script>
+</body>
+</html>

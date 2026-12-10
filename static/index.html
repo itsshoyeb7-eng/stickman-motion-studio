@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stickman Motion Studio · GitHub Template Video Generator</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #121826;
+      --panel-2: #182032;
+      --border: #263147;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #6366f1;
+      --success: #22c55e;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(11, 15, 23, 0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 18px;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+    .brand-badge {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #fff;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+    }
+    .github-bar {
+      flex: 1;
+      min-width: 280px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .github-bar input {
+      flex: 1;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-size: 13px;
+      outline: none;
+    }
+    .github-bar input:focus { border-color: var(--accent); }
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 9px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: 0.15s ease;
+      white-space: nowrap;
+    }
+    .btn:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .btn-primary {
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      border: none;
+      color: #fff;
+      box-shadow: 0 6px 20px rgba(14, 165, 233, 0.25);
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+    .status-pill {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.15);
+      color: #4ade80;
+      border: 1px solid rgba(34, 197, 94, 0.35);
+    }
+    .layout {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 22px 24px 48px;
+      display: grid;
+      grid-template-columns: 420px 1fr;
+      gap: 22px;
+      align-items: start;
+    }
+    @media (max-width: 1080px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+    }
+    .card h2 {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .field { margin-bottom: 14px; }
+    .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    textarea, select, input[type="text"], input[type="password"], input[type="number"] {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 14px;
+      font-family: inherit;
+      outline: none;
+    }
+    textarea:focus, select:focus, input:focus { border-color: var(--accent); }
+    textarea { min-height: 150px; resize: vertical; line-height: 1.5; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .ratio-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+    .ratio-btn {
+      background: var(--bg);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 6px;
+      text-align: center;
+      cursor: pointer;
+      color: var(--text);
+      transition: 0.15s;
+    }
+    .ratio-btn.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+    }
+    .ratio-box {
+      margin: 0 auto 6px;
+      border: 2px solid currentColor;
+      border-radius: 3px;
+      opacity: 0.85;
+    }
+    .ratio-btn span { display: block; font-size: 12px; font-weight: 700; }
+    .ratio-btn small { font-size: 10px; color: var(--muted); }
+    .upload-box {
+      border: 1.5px dashed var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      cursor: pointer;
+      background: rgba(255,255,255,0.015);
+    }
+    .upload-box:hover { border-color: var(--accent); color: var(--text); }
+    .upload-thumbs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .upload-chip {
+      font-size: 11px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+    .filter-tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .tab {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #08101c;
+    }
+    .tpl-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+      max-height: 610px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .tpl-card {
+      background: var(--bg);
+      border: 2px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: 0.16s ease;
+      display: flex;
+      flex-direction: column;
+    }
+    .tpl-card:hover { border-color: #60a5fa; transform: translateY(-2px); }
+    .tpl-card.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22);
+    }
+    .tpl-media {
+      position: relative;
+      aspect-ratio: 16/9;
+      background: #070a10;
+      overflow: hidden;
+    }
+    .tpl-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .tpl-id-badge {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      background: rgba(11, 15, 23, 0.86);
+      color: #fff;
+      font-weight: 800;
+      font-size: 12px;
+      padding: 3px 9px;
+      border-radius: 7px;
+      border: 1px solid rgba(255,255,255,0.18);
+    }
+    .tpl-engine-tag {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 7px;
+      border-radius: 6px;
+      background: rgba(56, 189, 248, 0.88);
+      color: #08101c;
+    }
+    .tpl-body {
+      padding: 10px 12px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .tpl-title { font-size: 13px; font-weight: 700; }
+    .tpl-desc {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.4;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .tpl-meta {
+      margin-top: auto;
+      padding-top: 6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+      color: #cbd5e1;
+    }
+    .swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      border: 1px solid rgba(255,255,255,0.25);
+      display: inline-block;
+    }
+    .progress-wrap {
+      margin-top: 14px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      display: none;
+    }
+    .progress-wrap.active { display: block; }
+    .bar-bg {
+      height: 8px;
+      background: var(--panel-2);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 8px 0;
+    }
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      transition: width 0.25s ease;
+    }
+    .output-panel {
+      margin-top: 18px;
+      display: none;
+    }
+    .output-panel.active { display: block; }
+    video {
+      width: 100%;
+      max-height: 460px;
+      border-radius: 12px;
+      background: #000;
+      border: 1px solid var(--border);
+    }
+    .slides-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .slide-mini {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      font-size: 12px;
+    }
+    .slide-mini strong { display: block; margin-bottom: 4px; color: var(--accent); }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(6px);
+      display: none;
+      place-items: center;
+      z-index: 80;
+      padding: 20px;
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal {
+      width: 100%;
+      max-width: 560px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: var(--panel-2);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      z-index: 100;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brand-badge">🎬</div>
+    <div>
+      Stickman Motion Studio
+      <div style="font-size:11px;font-weight:500;color:var(--muted)">GitHub Frame Templates + AI Photo Slide Video</div>
+    </div>
+  </div>
+
+  <div class="github-bar">
+    <input id="githubUrl" type="text" value="https://github.com/kaomei/stickman-video-director" placeholder="Paste GitHub repo URL (e.g. https://github.com/kaomei/stickman-video-director)" />
+    <button class="btn" id="collectBtn" onclick="collectFromGitHub()">⬇ Collect Templates</button>
+    <span class="status-pill" id="tplCountPill">Loading...</span>
+  </div>
+
+  <button class="btn" id="apiModalBtn" onclick="openModal()">🔌 AI API: <span id="apiBadgeLabel">Smart Built-in</span></button>
+</header>
+
+<div class="layout">
+  <!-- LEFT: Controls -->
+  <div class="card">
+    <h2>
+      <span>1. Script / Topic & Settings</span>
+      <span id="selectedBadge" style="font-size:12px;color:var(--accent)">Selected: B1</span>
+    </h2>
+
+    <div class="field">
+      <label>Paste Any Topic or Full Script</label>
+      <textarea id="topicInput" placeholder="যেমন: সময় ব্যবস্থাপনা কীভাবে জীবন বদলে দেয়? অথবা আপনার সম্পূর্ণ বাংলা/ইংরেজি স্ক্রিপ্ট এখানে পেস্ট করুন..."></textarea>
+    </div>
+
+    <div class="row-2">
+      <div class="field">
+        <label>Language</label>
+        <select id="langSelect">
+          <option value="auto">Auto Detect</option>
+          <option value="bn">Bangla (বাংলা)</option>
+          <option value="en">English</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Voiceover (TTS)</label>
+        <select id="voiceSelect"></select>
+      </div>
+    </div>
+
+    <div class="field" style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:12px;color:var(--muted);line-height:1.45">
+      🧠 <strong style="color:var(--text)">Auto Scene & Frame Director:</strong> স্লাইড/সিন সংখ্যা আর হাতে দিতে হবে না—আপনার স্ক্রিপ্ট ও সিলেক্ট করা টেমপ্লেট (<span id="tplModeHint">B1</span>) অনুযায়ী AI নিজেই ঠিক করবে কখন একই ফ্রেমে Character + Card Animation হবে আর কখন Scene/Photo Slide বদলাবে।
+    </div>
+
+    <div class="field" style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:rgba(56,189,248,0.06);border:1px solid rgba(56,189,248,0.22);border-radius:10px;padding:9px 12px">
+      <div style="font-size:12px">
+        <strong style="color:var(--accent)">AI Engine:</strong> <span id="quickApiLabel">Smart Built-in</span>
+      </div>
+      <div style="display:flex;gap:6px">
+        <button class="btn" style="padding:5px 9px;font-size:11px" onclick="quickConnectMuse()">⚡ Muse AI</button>
+        <button class="btn" style="padding:5px 9px;font-size:11px" onclick="openModal()">⚙ Setup API</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>3. Aspect Ratio</label>
+      <div class="ratio-grid" id="ratioGrid">
+        <div class="ratio-btn active" data-ratio="16:9" onclick="selectRatio('16:9')">
+          <div class="ratio-box" style="width:28px;height:16px"></div>
+          <span>16:9</span>
+          <small>YouTube</small>
+        </div>
+        <div class="ratio-btn" data-ratio="9:16" onclick="selectRatio('9:16')">
+          <div class="ratio-box" style="width:14px;height:24px"></div>
+          <span>9:16</span>
+          <small>Reels/Shorts</small>
+        </div>
+        <div class="ratio-btn" data-ratio="1:1" onclick="selectRatio('1:1')">
+          <div class="ratio-box" style="width:20px;height:20px"></div>
+          <span>1:1</span>
+          <small>Square</small>
+        </div>
+        <div class="ratio-btn" data-ratio="4:5" onclick="selectRatio('4:5')">
+          <div class="ratio-box" style="width:18px;height:22px"></div>
+          <span>4:5</span>
+          <small>Feed</small>
+        </div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Optional: Upload Your Own Photos (Photo Slide Mode)</label>
+      <div class="upload-box" onclick="document.getElementById('photoUpload').click()">
+        📷 Click to attach JPG/PNG photos (or leave empty for AI / Stickman illustrations)
+        <input id="photoUpload" type="file" accept="image/*" multiple style="display:none" onchange="uploadPhotos(this.files)" />
+      </div>
+      <div class="upload-thumbs" id="uploadList"></div>
+    </div>
+
+    <button class="btn btn-primary" id="generateBtn" style="width:100%;justify-content:center;padding:13px;font-size:15px" onclick="generateVideo()">
+      ✨ Generate Motion Slide Video
+    </button>
+
+    <div class="progress-wrap" id="progressWrap">
+      <div style="display:flex;justify-content:space-between;font-size:12px">
+        <span id="progressText">Preparing...</span>
+        <strong id="progressPct">0%</strong>
+      </div>
+      <div class="bar-bg"><div class="bar-fill" id="progressBar"></div></div>
+    </div>
+  </div>
+
+  <!-- RIGHT: Template Gallery + Output Player -->
+  <div style="display:flex;flex-direction:column;gap:20px">
+    <div class="card">
+      <h2>
+        <span>2. Frame & Motion Templates (From GitHub)</span>
+        <div class="filter-tabs">
+          <button class="tab active" onclick="setFilter('ALL', this)">All</button>
+          <button class="tab" onclick="setFilter('A', this)">A · Model Engine</button>
+          <button class="tab" onclick="setFilter('B', this)">B · Code Engine</button>
+        </div>
+      </h2>
+      <div class="tpl-grid" id="templateGrid"></div>
+    </div>
+
+    <div class="card output-panel" id="outputPanel">
+      <h2>
+        <span>🎬 Generated Video Preview</span>
+        <div style="display:flex;gap:8px">
+          <a id="downloadMp4" class="btn btn-primary" download>⬇ Download MP4</a>
+          <a id="downloadSrt" class="btn" download>📄 SRT Captions</a>
+        </div>
+      </h2>
+      <video id="videoPlayer" controls playsinline></video>
+      <div class="slides-strip" id="slidesStrip"></div>
+    </div>
+  </div>
+</div>
+
+<!-- AI API Settings Modal -->
+<div class="modal-backdrop" id="apiModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>🔌 Connect Any AI API & Media Settings</h3>
+      <button class="btn" onclick="closeModal()">✕</button>
+    </div>
+
+    <div class="field">
+      <label>Script / Storyboard AI Provider</label>
+      <select id="cfgProvider" onchange="onProviderChange()">
+        <option value="pollinations_free">Direct Free AI (No API Key Needed)</option>
+        <option value="muse">Muse AI (Direct Connect)</option>
+        <option value="gemini">Google Gemini API</option>
+        <option value="openai">OpenAI API</option>
+        <option value="groq">Groq API</option>
+        <option value="openrouter">OpenRouter API</option>
+        <option value="apimart">APIMart API (GitHub Repo Partner)</option>
+        <option value="anthropic">Anthropic Claude API</option>
+        <option value="custom">Custom OpenAI-Compatible Endpoint</option>
+        <option value="offline">Built-in Smart Director (100% Offline)</option>
+      </select>
+    </div>
+
+    <div class="field" id="apiKeyField">
+      <label>API Key</label>
+      <input id="cfgApiKey" type="password" autocomplete="new-password" placeholder="Paste your API key here..." />
+    </div>
+
+    <div class="row-2" id="modelBaseFields">
+      <div class="field">
+        <label>Model Name</label>
+        <input id="cfgModel" type="text" placeholder="e.g. gemini-2.5-flash" />
+      </div>
+      <div class="field">
+        <label>Base URL (optional / custom)</label>
+        <input id="cfgBaseUrl" type="text" placeholder="Auto" />
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Slide Image / Photo Generator</label>
+      <select id="cfgImageProvider">
+        <option value="builtin">Built-in Style-Matched Stickman Art (Instant & Free)</option>
+        <option value="gemini">Google Gemini Image Generation (uses Gemini Key)</option>
+        <option value="openai">OpenAI GPT-Image-1 (uses OpenAI Key)</option>
+        <option value="muse">Muse AI Image Generation (uses Muse Key)</option>
+        <option value="apimart">APIMart Image Generation (uses APIMart Key)</option>
+        <option value="pollinations">Pollinations Free AI Image Generator</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label>Optional Separate Image API Key (if different from above)</label>
+      <input id="cfgImageKey" type="password" autocomplete="new-password" placeholder="Leave blank to reuse main API key" />
+    </div>
+
+    <div id="providerHint" style="font-size:12px;color:var(--muted);background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:9px 12px;margin-top:8px;line-height:1.45"></div>
+
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px">
+      <button class="btn" onclick="testConnection()">🧪 Test Connection</button>
+      <button class="btn btn-primary" onclick="saveSettings()">💾 Save Settings</button>
+    </div>
+    <div id="testResult" style="margin-top:10px;font-size:12px;color:var(--muted)"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let ALL_TEMPLATES = [];
+let CURRENT_FILTER = 'ALL';
+let SELECTED_TEMPLATE = 'B1';
+let SELECTED_RATIO = '16:9';
+let UPLOADED_FILES = [];
+let PROVIDER_DEFAULTS = {};
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  setTimeout(() => { el.style.display = 'none'; }, 3200);
+}
+
+async function init() {
+  await Promise.all([loadTemplates(), loadSettings()]);
+}
+
+async function loadTemplates() {
+  const res = await fetch('/api/templates');
+  const data = await res.json();
+  ALL_TEMPLATES = data.templates || [];
+  document.getElementById('githubUrl').value = data.repo_url || 'https://github.com/kaomei/stickman-video-director';
+  document.getElementById('tplCountPill').textContent = `${ALL_TEMPLATES.length} Templates Loaded`;
+  renderTemplates();
+}
+
+async function collectFromGitHub() {
+  const url = document.getElementById('githubUrl').value.trim();
+  if (!url) return;
+  const btn = document.getElementById('collectBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Collecting...';
+  try {
+    const res = await fetch('/api/templates/collect', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ repo_url: url }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Failed');
+    ALL_TEMPLATES = data.templates || [];
+    document.getElementById('tplCountPill').textContent = `${ALL_TEMPLATES.length} Templates Loaded`;
+    if (ALL_TEMPLATES.length && !ALL_TEMPLATES.some(t => t.id === SELECTED_TEMPLATE)) {
+      SELECTED_TEMPLATE = ALL_TEMPLATES[0].id;
+    }
+    renderTemplates();
+    showToast(`Collected ${ALL_TEMPLATES.length} templates from GitHub!`);
+  } catch (err) {
+    showToast('Error: ' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '⬇ Collect Templates';
+  }
+}
+
+function setFilter(filter, btn) {
+  CURRENT_FILTER = filter;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  renderTemplates();
+}
+
+function selectTemplate(id) {
+  SELECTED_TEMPLATE = id;
+  document.getElementById('selectedBadge').textContent = `Selected: ${id}`;
+  const hint = document.getElementById('tplModeHint');
+  if (hint) hint.textContent = id;
+  renderTemplates();
+}
+
+function renderTemplates() {
+  const grid = document.getElementById('templateGrid');
+  const items = ALL_TEMPLATES.filter(t => CURRENT_FILTER === 'ALL' || t.engine === CURRENT_FILTER);
+  grid.innerHTML = items.map(t => {
+    const imgSrc = t.preview_gif || t.preview_thumb || '';
+    const m = t.motion || {};
+    const selClass = t.id === SELECTED_TEMPLATE ? 'selected' : '';
+    return `
+      <div class="tpl-card ${selClass}" onclick="selectTemplate('${t.id}')">
+        <div class="tpl-media">
+          ${imgSrc ? `<img src="${imgSrc}" loading="lazy" alt="${t.id} ${t.name}" />` : ''}
+          <span class="tpl-id-badge">${t.id}</span>
+          <span class="tpl-engine-tag">${t.engine_label || t.engine}</span>
+        </div>
+        <div class="tpl-body">
+          <div class="tpl-title">${t.name}</div>
+          <div class="tpl-desc">${t.short_desc || t.good_for || ''}</div>
+          <div class="tpl-meta">
+            <span class="swatch" style="background:${m.bg || '#fff'}"></span>
+            <span class="swatch" style="background:${m.accent || '#38bdf8'}"></span>
+            <span>${(m.motion_preset || 'motion').replace(/_/g, ' ')}</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function selectRatio(r) {
+  SELECTED_RATIO = r;
+  document.querySelectorAll('.ratio-btn').forEach(el => {
+    el.classList.toggle('active', el.dataset.ratio === r);
+  });
+}
+
+async function uploadPhotos(files) {
+  if (!files || !files.length) return;
+  const fd = new FormData();
+  for (const f of files) fd.append('files', f);
+  const res = await fetch('/api/upload-photos', { method: 'POST', body: fd });
+  const data = await res.json();
+  UPLOADED_FILES = UPLOADED_FILES.concat(data.files || []);
+  document.getElementById('uploadList').innerHTML = UPLOADED_FILES
+    .map((f, i) => `<span class="upload-chip">Photo ${i + 1}: ${f}</span>`)
+    .join('');
+  showToast(`Uploaded ${data.files.length} photo(s) for Slide Animation!`);
+}
+
+async function loadSettings() {
+  const res = await fetch('/api/settings');
+  const data = await res.json();
+  PROVIDER_DEFAULTS = data.providers || {};
+  const s = data.settings || {};
+
+  const voiceSel = document.getElementById('voiceSelect');
+  voiceSel.innerHTML = (data.voices || []).map(v => `<option value="${v.id}">${v.label}</option>`).join('');
+  voiceSel.value = s.voice || 'bn-BD-NabanitaNeural';
+
+  document.getElementById('cfgProvider').value = s.provider || 'offline';
+  document.getElementById('cfgApiKey').value = s.api_key || '';
+  document.getElementById('cfgModel').value = s.model || '';
+  document.getElementById('cfgBaseUrl').value = s.base_url || '';
+  document.getElementById('cfgImageProvider').value = s.image_provider || 'builtin';
+  document.getElementById('cfgImageKey').value = s.image_api_key || '';
+  updateApiBadge(s.provider, s.api_key);
+  onProviderChange();
+}
+
+function updateApiBadge(provider, key) {
+  const label = document.getElementById('apiBadgeLabel');
+  const qLabel = document.getElementById('quickApiLabel');
+  let txt = 'Built-in Smart Mode';
+  if (provider === 'pollinations_free') {
+    txt = 'Direct Free AI';
+  } else if (provider && provider !== 'offline' && key) {
+    txt = provider.toUpperCase() + ' Connected';
+  } else if (provider === 'muse') {
+    txt = 'Muse AI (Add Key)';
+  }
+  label.textContent = txt;
+  if (qLabel) qLabel.textContent = txt;
+}
+
+function quickConnectMuse() {
+  document.getElementById('cfgProvider').value = 'muse';
+  onProviderChange();
+  openModal();
+  setTimeout(() => document.getElementById('cfgApiKey').focus(), 100);
+}
+
+function onProviderChange() {
+  const p = document.getElementById('cfgProvider').value;
+  const def = PROVIDER_DEFAULTS[p] || {};
+  const noKey = (p === 'offline' || p === 'pollinations_free');
+  document.getElementById('apiKeyField').style.display = noKey ? 'none' : 'block';
+  document.getElementById('modelBaseFields').style.display = p === 'offline' ? 'none' : 'grid';
+  if (def.model) document.getElementById('cfgModel').placeholder = def.model;
+  if (def.base_url) document.getElementById('cfgBaseUrl').placeholder = def.base_url;
+  const hint = document.getElementById('providerHint');
+  if (hint) {
+    if (p === 'muse') {
+      hint.innerHTML = '⚡ <strong>Muse AI:</strong> উপরের <b>API KEY</b> ঘরে আপনার Muse API Key দিন, আর আপনার Muse ড্যাশবোর্ডের Base URL ও Model নাম দিয়ে <b>Test Connection</b> চাপুন। কোনো Key না থাকলে ড্রপডাউন থেকে <b>Direct Free AI (No Key Needed)</b> সিলেক্ট করুন।';
+    } else if (p === 'pollinations_free') {
+      hint.innerHTML = '✅ <strong>Direct Free AI:</strong> কোনো API Key লাগবে না! সরাসরি <b>Save Settings</b> চাপলেই ফ্রি AI দিয়ে স্ক্রিপ্ট ও অ্যানিমেশন তৈরি হবে।';
+    } else if (p === 'offline') {
+      hint.innerHTML = '🧠 <strong>Offline Smart Director:</strong> ইন্টারনেট বা API Key ছাড়াই সাথে সাথে কাজ করে।';
+    } else {
+      hint.innerHTML = '💡 উপরের <b>API KEY</b> ঘরে আপনার key দিন, তারপর <b>Test Connection</b> ও <b>Save Settings</b> চাপুন। কোনো কারণে key কাজ না করলেও টুলটি অটো-ফলব্যাক করে ভিডিও বানিয়ে দেবে।';
+    }
+  }
+}
+
+function openModal() { document.getElementById('apiModal').classList.add('open'); }
+function closeModal() { document.getElementById('apiModal').classList.remove('open'); }
+
+function gatherSettingsPayload() {
+  return {
+    provider: document.getElementById('cfgProvider').value,
+    api_key: document.getElementById('cfgApiKey').value,
+    model: document.getElementById('cfgModel').value,
+    base_url: document.getElementById('cfgBaseUrl').value,
+    image_provider: document.getElementById('cfgImageProvider').value,
+    image_api_key: document.getElementById('cfgImageKey').value,
+    tts_provider: 'edge',
+    voice: document.getElementById('voiceSelect').value,
+    openai_tts_key: '',
+  };
+}
+
+async function testConnection() {
+  const out = document.getElementById('testResult');
+  out.textContent = 'Testing connection...';
+  const res = await fetch('/api/settings/test', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(gatherSettingsPayload()),
+  });
+  const data = await res.json();
+  out.style.color = data.ok ? '#4ade80' : '#f87171';
+  out.textContent = data.message;
+}
+
+async function saveSettings() {
+  const payload = gatherSettingsPayload();
+  await fetch('/api/settings', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload),
+  });
+  updateApiBadge(payload.provider, payload.api_key);
+  closeModal();
+  showToast('API & Media Settings saved!');
+}
+
+async function generateVideo() {
+  const text = document.getElementById('topicInput').value.trim();
+  if (!text) {
+    showToast('Please paste a topic or script first!');
+    return;
+  }
+
+  const btn = document.getElementById('generateBtn');
+  const pWrap = document.getElementById('progressWrap');
+  const pBar = document.getElementById('progressBar');
+  const pTxt = document.getElementById('progressText');
+  const pPct = document.getElementById('progressPct');
+
+  btn.disabled = true;
+  pWrap.classList.add('active');
+  pBar.style.width = '5%';
+  pPct.textContent = '5%';
+  pTxt.textContent = 'Starting video pipeline...';
+
+  try {
+    const res = await fetch('/api/generate', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        topic_or_script: text,
+        template_id: SELECTED_TEMPLATE,
+        ratio: SELECTED_RATIO,
+        language: document.getElementById('langSelect').value,
+        voice: document.getElementById('voiceSelect').value,
+        uploaded_files: UPLOADED_FILES,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Generation failed');
+
+    const jobId = data.job_id;
+    const poll = setInterval(async () => {
+      const jr = await fetch(`/api/jobs/${jobId}`);
+      const job = await jr.json();
+      pBar.style.width = `${job.progress || 0}%`;
+      pPct.textContent = `${job.progress || 0}%`;
+      pTxt.textContent = job.message || '';
+
+      if (job.status === 'done') {
+        clearInterval(poll);
+        btn.disabled = false;
+        showResult(job.result);
+        showToast('Video generated successfully!');
+      } else if (job.status === 'error') {
+        clearInterval(poll);
+        btn.disabled = false;
+        showToast(job.message || 'Generation failed');
+      }
+    }, 800);
+  } catch (err) {
+    btn.disabled = false;
+    showToast('Error: ' + err.message);
+  }
+}
+
+function showResult(result) {
+  const panel = document.getElementById('outputPanel');
+  panel.classList.add('active');
+  const player = document.getElementById('videoPlayer');
+  player.src = result.video_url + '?t=' + Date.now();
+  player.poster = result.poster_url;
+  document.getElementById('downloadMp4').href = result.video_url;
+  document.getElementById('downloadSrt').href = result.srt_url;
+
+  document.getElementById('slidesStrip').innerHTML = (result.slides || []).map(s => `
+    <div class="slide-mini">
+      <strong>#${s.id} · ${s.title}</strong>
+      <div style="color:var(--muted);margin-bottom:4px">${(s.scene_mode || 'character_cards').replace(/_/g, ' ')} · ${(s.cards || []).length} cards · ${s.duration}s</div>
+      <div>${s.narration}</div>
+    </div>
+  `).join('');
+  panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+init();
+</script>
+</body>
+</html>
